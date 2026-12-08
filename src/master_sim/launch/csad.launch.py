@@ -8,7 +8,7 @@ from launch_ros.actions import Node
 def generate_launch_description():
     share = get_package_share_directory("master_sim")
     config = os.path.join(share, "config", "csad.yaml")
-    rviz_config = os.path.join(share, "rviz", "sim.rviz")
+    rviz_config = os.path.join(share, "rviz", "csad.rviz")
     urdf_file = os.path.join(
         get_package_share_directory("cybership_description"),
         "urdf", "model", "drillship", "base.urdf.xacro",
@@ -18,6 +18,7 @@ def generate_launch_description():
     sim = Node(
         package="master_sim",
         executable="mcsim_node",
+        namespace="csad",
         parameters=[config],
         output="screen",
     )
