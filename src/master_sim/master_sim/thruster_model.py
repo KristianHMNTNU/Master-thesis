@@ -28,3 +28,34 @@ def step_dynamics(alpha, omega, alpha_d, omega_d, p, dt):
         alpha = wrap_to_pi(alpha + dt * alpha_dot)
 
     return alpha, omega
+
+
+def command_to_setpoint(u_x, u_y, alpha, p):
+    """Convert a normalized command in [-1, 1] to desired angle and propeller speed.
+
+    Azimuth: (u_x, u_y) = (force.x, force.y). Tunnel: u_x = force.x, signed, u_y is ignored.
+    Returns alpha_d, omega_d.
+    """
+    if p["type"] == "tunnel":
+        return alpha, np.clip(u_x, -1.0, 1.0) * p["omega_max"]
+
+    u_norm = np.hypot(u_x, u_y)
+    # The lab driver (cybership_thrusters/azimuth.cpp) does not clip this length,
+    # so (1, 1) gives sqrt(2) there. Here it is limited to 1.
+    omega_d = min(u_norm, 1.0) * p["omega_max"]
+    if u_norm <= p["u_min"]:
+        # Hold the current angle. With u_min = 0 this only happens when the command is exactly 0, as in the lab.
+        return alpha, omega_d
+    return np.arctan2(u_y, u_x), omega_d
+
+
+def thrust(omega, p):
+    """Thrust [N] from the actual propeller speed.
+
+    f = f_max * (omega / omega_max) * |omega / omega_max|
+
+    This assumes that the propeller speed is proportional to the command u.
+    Cybership's own simulator (cybership_simulator/voyager.py) instead uses f = f_max * u.
+    """
+    n = omega / p["omega_max"]
+    return p["f_max"] * n * abs(n)

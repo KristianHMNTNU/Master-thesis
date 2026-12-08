@@ -6,7 +6,7 @@ Plots are saved to src/master_sim/scripts/plots/.
 import os
 import numpy as np
 import matplotlib.pyplot as plt
-from master_sim.thruster_model import step_dynamics
+from master_sim.thruster_model import step_dynamics, command_to_setpoint, thrust
 
 DT = 0.01
 # PLACEHOLDER values, the same as planned for config/voyager.yaml
@@ -16,6 +16,9 @@ P = {
     "alpha_dot_max": 2.0,
     "t_omega": 0.3,
     "omega_dot_max": 200.0,
+    "omega_max": 100.0,
+    "f_max": 0.34,
+    "u_min": 0.0,
 }
 PLOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plots")
 
@@ -30,6 +33,21 @@ def simulate(alpha0, omega0, alpha_d, omega_d, T=3.0):
     for k in range(n):
         alpha[k + 1], omega[k + 1] = step_dynamics(alpha[k], omega[k], alpha_d, omega_d, P, DT)
     return t, alpha, omega
+
+
+def simulate_command(u, alpha0=0.0):
+    """Run command -> setpoint -> dynamics -> thrust. u has one (u_x, u_y) row per time step.
+    Returns t, alpha, omega, f."""
+    n = len(u)
+    t = np.arange(n + 1) * DT
+    alpha = np.zeros(n + 1)
+    omega = np.zeros(n + 1)
+    alpha[0] = alpha0
+    for k in range(n):
+        alpha_d, omega_d = command_to_setpoint(u[k][0], u[k][1], alpha[k], P)
+        alpha[k + 1], omega[k + 1] = step_dynamics(alpha[k], omega[k], alpha_d, omega_d, P, DT)
+    f = np.array([thrust(w, P) for w in omega])
+    return t, alpha, omega, f
 
 
 def save(fig, name):
@@ -81,21 +99,44 @@ def test_c_wrap():
     save(fig, "c_wrap.png")
 
 
-def test_d_omega_step():
-    """d) Step in omega: max rate until |e| < omega_dot_max * t_omega, then exponential."""
-    omega_d = 100.0
-    t, _, omega = simulate(0.0, 0.0, 0.0, omega_d)
-    t_switch = (omega_d - P["omega_dot_max"] * P["t_omega"]) / P["omega_dot_max"]
-    print(f"d) max omega_dot: {np.max(np.diff(omega) / DT):.1f} rad/s^2 (limit {P['omega_dot_max']}), switch expected at t = {t_switch:.3f} s")
-    fig, ax = plt.subplots()
-    ax.plot(t, omega)
-    ax.axvline(t_switch, ls="--", c="gray")
-    ax.set(xlabel="t [s]", ylabel="omega [rad/s]", title="d) Step in omega (0 -> 100 rad/s)")
-    save(fig, "d_omega_step.png")
+def test_d_u_step():
+    """d) Step in u from 0 to (1, 0): omega rises gradually and f follows f_max * (omega / omega_max)^2."""
+    u = [[1.0, 0.0]] * int(3.0 / DT)
+    t, _, omega, f = simulate_command(u)
+    t_switch = (P["omega_max"] - P["omega_dot_max"] * P["t_omega"]) / P["omega_dot_max"]
+    print(f"d) max omega_dot: {np.max(np.diff(omega) / DT):.1f} rad/s^2 (limit {P['omega_dot_max']}), "
+          f"switch expected at t = {t_switch:.3f} s, final f: {f[-1]:.3f} N (f_max {P['f_max']})")
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True)
+    ax1.plot(t, omega)
+    ax1.axvline(t_switch, ls="--", c="gray")
+    ax1.set(ylabel="omega [rad/s]", title="d) Step in u (0 -> 1)")
+    ax2.plot(t, f, label="f")
+    ax2.plot(t, P["f_max"] * (omega / P["omega_max"]) ** 2, "--", label="f_max (omega / omega_max)^2")
+    ax2.set(xlabel="t [s]", ylabel="f [N]")
+    ax2.legend()
+    save(fig, "d_u_step.png")
+
+
+def test_e_zero_command():
+    """e) Azimuth with u = (0, 1) for 1 s, then exactly (0, 0): the angle should stand still while omega goes to 0."""
+    k_zero = int(1.0 / DT)
+    u = [[0.0, 1.0]] * k_zero + [[0.0, 0.0]] * int(2.0 / DT)
+    t, alpha, omega, _ = simulate_command(u)
+    print(f"e) alpha change after u = 0: {np.rad2deg(np.ptp(alpha[k_zero:])):.4f} deg (expected 0), "
+          f"final omega: {omega[-1]:.2f} rad/s")
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True)
+    ax1.plot(t, np.rad2deg(alpha))
+    ax1.axvline(1.0, ls="--", c="gray")
+    ax1.set(ylabel="alpha [deg]", title="e) u = (0, 1), then u = (0, 0) at t = 1 s")
+    ax2.plot(t, omega)
+    ax2.axvline(1.0, ls="--", c="gray")
+    ax2.set(xlabel="t [s]", ylabel="omega [rad/s]")
+    save(fig, "e_zero_command.png")
 
 
 if __name__ == "__main__":
     test_a_small_alpha_step()
     test_b_large_alpha_step()
     test_c_wrap()
-    test_d_omega_step()
+    test_d_u_step()
+    test_e_zero_command()
