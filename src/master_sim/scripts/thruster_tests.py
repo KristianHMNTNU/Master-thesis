@@ -6,7 +6,8 @@ Plots are saved to src/master_sim/scripts/plots/.
 import os
 import numpy as np
 import matplotlib.pyplot as plt
-from master_sim.thruster_model import step_dynamics, command_to_setpoint, thrust
+from mcsimpy.simulator.thruster_dynamics import ThrusterDynamics
+from master_sim.thruster_model import step_dynamics, command_to_setpoint, thrust, thrust_to_tau
 
 DT = 0.01
 # PLACEHOLDER values, the same as planned for config/voyager.yaml
@@ -20,6 +21,10 @@ P = {
     "f_max": 0.34,
     "u_min": 0.0,
 }
+# Voyager geometry from cybership_software_suite: [tunnel, port, starboard]
+L_X = [0.3875, -0.4574, -0.4574]
+L_Y = [0.0, -0.055, 0.055]
+A_T = np.pi / 2  # fixed tunnel angle
 PLOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plots")
 
 
@@ -134,9 +139,31 @@ def test_e_zero_command():
     save(fig, "e_zero_command.png")
 
 
+def test_tau():
+    """tau = B(alpha) f against hand-calculated cases with Voyager geometry, and against mcsimpy."""
+    cases = [
+        # alpha [tunnel, port, stb], f [tunnel, port, stb], expected tau, description
+        ([A_T, 0.0, 0.0], [0.0, 1.0, 1.0], [2.0, 0.0, 0.0], "both azimuths forward: pure surge"),
+        ([A_T, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.3875], "tunnel: sway, yaw = l_x f"),
+        ([A_T, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.055], "port forward: surge, yaw to starboard"),
+        ([A_T, np.pi / 2, np.pi / 2], [0.0, 1.0, 1.0], [0.0, 2.0, -0.9148], "both azimuths to starboard: sway, yaw to port"),
+    ]
+    for alpha, f, expected, text in cases:
+        tau = thrust_to_tau(alpha, f, L_X, L_Y)
+        print(f"tau) {text}: {tau.round(4)}, expected {expected}, ok: {np.allclose(tau, expected)}")
+
+    # Same result as mcsimpy's ThrusterDynamics (CSAD geometry, arbitrary angles and forces)
+    td = ThrusterDynamics()
+    alpha = np.array([0.3, -1.2, 2.0, 0.5, 0.1, -2.9])
+    f = np.array([0.2, 0.1, -0.3, 0.4, 0.05, 0.25])
+    same = np.allclose(td.thruster_configuration(alpha) @ f, thrust_to_tau(alpha, f, td._lx, td._ly))
+    print(f"tau) same as mcsimpy ThrusterDynamics: {same}")
+
+
 if __name__ == "__main__":
     test_a_small_alpha_step()
     test_b_large_alpha_step()
     test_c_wrap()
     test_d_u_step()
     test_e_zero_command()
+    test_tau()

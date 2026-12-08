@@ -59,3 +59,24 @@ def thrust(omega, p):
     """
     n = omega / p["omega_max"]
     return p["f_max"] * n * abs(n)
+
+
+def thrust_to_tau(alpha, f, l_x, l_y):
+    """Generalized force tau = B(alpha) f in surge, sway and yaw.
+
+    tau_x   = sum_i f_i cos(alpha_i)
+    tau_y   = sum_i f_i sin(alpha_i)
+    tau_psi = sum_i (l_x_i f_i sin(alpha_i) - l_y_i f_i cos(alpha_i))
+
+    Same B(alpha) as ThrusterDynamics.thruster_configuration in mcsimpy/simulator/thruster_dynamics.py.
+    All arguments have one element per thruster.
+    """
+    alpha = np.asarray(alpha)
+    l_x = np.asarray(l_x)
+    l_y = np.asarray(l_y)
+    B = np.array([
+        np.cos(alpha),
+        np.sin(alpha),
+        l_x * np.sin(alpha) - l_y * np.cos(alpha),
+    ])
+    return B @ np.asarray(f)
