@@ -7,3 +7,43 @@
     initial_pose: [0.0, 0.0, 0.0]   # [x, y, psi]
     current_speed: 0.0              # m/s
     current_direction: 0.0          # rad
+
+    # Thrusters. Vessels with thruster_names take thruster commands, the others take tau.
+    # Geometry [m] from cybership_software_suite (cybership_dp/voyager/force_controller.py),
+    # assumed relative to the same origin as M and D (see master_sim/voyager.py).
+    thruster_names: ["tunnel", "port", "starboard"]
+    thrusters:
+      tunnel:
+        type: "tunnel"
+        topic: "thruster/tunnel/command"
+        l_x: 0.3875
+        l_y: 0.0
+        alpha: 1.5707963267948966   # [rad] pi/2, fixed, thrust along +y
+        omega_max: 100.0            # [rad/s]   PLACEHOLDER
+        t_omega: 0.3                # [s]       PLACEHOLDER
+        omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
+        f_max: 0.34                 # [N]       PLACEHOLDER
+      port:
+        type: "azimuth"
+        topic: "thruster/port/command"
+        l_x: -0.4574
+        l_y: -0.055
+        t_alpha: 0.5                # [s]       PLACEHOLDER
+        alpha_dot_max: 2.0          # [rad/s]   PLACEHOLDER
+        omega_max: 100.0            # [rad/s]   PLACEHOLDER
+        t_omega: 0.3                # [s]       PLACEHOLDER
+        omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
+        f_max: 0.34                 # [N]       PLACEHOLDER
+        u_min: 0.0                  # angle held only when the command is exactly 0, as in the lab
+      starboard:
+        type: "azimuth"
+        topic: "thruster/starboard/command"
+        l_x: -0.4574                # symmetric with port (cybership_dp uses -0.4547, the URDF -0.4574)
+        l_y: 0.055
+        t_alpha: 0.5                # [s]       PLACEHOLDER
+        alpha_dot_max: 2.0          # [rad/s]   PLACEHOLDER
+        omega_max: 100.0            # [rad/s]   PLACEHOLDER
+        t_omega: 0.3                # [s]       PLACEHOLDER
+        omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
+        f_max: 0.34                 # [N]       PLACEHOLDER
+        u_min: 0.0                  # angle held only when the command is exactly 0, as in the lab
