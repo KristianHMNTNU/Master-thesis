@@ -1,12 +1,16 @@
 import rclpy
 from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.exceptions import ParameterUninitializedException
 import numpy as np
 from mcsimpy.simulator import CSAD_DP_6DOF, CSADMan3DOF, RVG_DP_6DOF, GunnerusManeuvering3DoF
 from master_sim.voyager import Voyager_DP_3DOF
 from nav_msgs.msg import Odometry
 from scipy.spatial.transform import Rotation
 from geometry_msgs.msg import Wrench, WrenchStamped, TransformStamped
+from sensor_msgs.msg import JointState
 from tf2_ros import TransformBroadcaster
+from master_sim.thruster_model import command_to_setpoint, step_dynamics, thrust, thrust_to_tau
 
 VESSELS = {
     "CSAD_DP_6DOF": CSAD_DP_6DOF,
@@ -14,6 +18,12 @@ VESSELS = {
     "RVG_DP_6DOF": RVG_DP_6DOF,
     "GunnerusManeuvering3DoF": GunnerusManeuvering3DoF,
     "Voyager_DP_3DOF": Voyager_DP_3DOF,
+}
+
+# Parameters read for each thruster type (see config/voyager.yaml)
+THRUSTER_PARAMS = {
+    "tunnel": ["l_x", "l_y", "alpha", "omega_max", "t_omega", "omega_dot_max", "f_max"],
+    "azimuth": ["l_x", "l_y", "t_alpha", "alpha_dot_max", "omega_max", "t_omega", "omega_dot_max", "f_max", "u_min"],
 }
 
 
@@ -45,13 +55,76 @@ class McsimNode(Node):
         self.counter = 0
         self.odom_pub = self.create_publisher(Odometry, "measurement/odom", 10)
         self.tau_pub = self.create_publisher(WrenchStamped, "simulator/tau", 10)
-        self.wrench_sub = self.create_subscription(Wrench, "control/force/command", self.force_callback, 10)
         self.tf_broadcaster = TransformBroadcaster(self)
+        self.setup_thrusters()
+        if self.thrusters:
+            self.thruster_pub = self.create_publisher(JointState, "simulator/thrusters", 10)
+        else:
+            self.wrench_sub = self.create_subscription(Wrench, "control/force/command", self.force_callback, 10)
         self.create_timer(self.dt, self.step)
         self.log_every = round(1.0 / self.dt)
 
+    def setup_thrusters(self):
+        """Read thruster parameters and subscribe to one force topic per thruster.
+
+        Vessels without thruster_names in the config get no thrusters and keep the tau input.
+        """
+        self.declare_parameter("thruster_names", Parameter.Type.STRING_ARRAY)
+        try:
+            names = self.get_parameter("thruster_names").value
+        except ParameterUninitializedException:
+            names = []
+
+        self.thrusters = []
+        for name in names:
+            prefix = f"thrusters.{name}."
+            p = {"name": name}
+            p["type"] = self.declare_parameter(prefix + "type", Parameter.Type.STRING).value
+            p["topic"] = self.declare_parameter(prefix + "topic", Parameter.Type.STRING).value
+            for key in THRUSTER_PARAMS[p["type"]]:
+                p[key] = self.declare_parameter(prefix + key, Parameter.Type.DOUBLE).value
+            self.thrusters.append(p)
+
+        # States, start at 0. The tunnel angle is fixed.
+        self.alpha = np.array([p.get("alpha", 0.0) for p in self.thrusters])
+        self.omega = np.zeros(len(self.thrusters))
+        # Latest command (force.x, force.y) per thruster
+        self.u = np.zeros((len(self.thrusters), 2))
+        self.l_x = np.array([p["l_x"] for p in self.thrusters])
+        self.l_y = np.array([p["l_y"] for p in self.thrusters])
+
+        for i, p in enumerate(self.thrusters):
+            sub = self.create_subscription(Wrench, p["topic"], lambda msg, i=i: self.thruster_callback(msg, i), 10)
+            self.get_logger().info(f"Listening for {p['type']} thruster '{p['name']}' on {sub.topic_name}")
+
+    def thruster_callback(self, msg, i):
+        self.u[i] = [msg.force.x, msg.force.y]
+
+    def update_thrusters(self):
+        """One time step for all thrusters: command -> setpoint -> dynamics -> thrust -> tau."""
+        f = np.zeros(len(self.thrusters))
+        for i, p in enumerate(self.thrusters):
+            alpha_d, omega_d = command_to_setpoint(self.u[i, 0], self.u[i, 1], self.alpha[i], p)
+            self.alpha[i], self.omega[i] = step_dynamics(self.alpha[i], self.omega[i], alpha_d, omega_d, p, self.dt)
+            f[i] = thrust(self.omega[i], p)
+        tau_x, tau_y, tau_psi = thrust_to_tau(self.alpha, f, self.l_x, self.l_y)
+        self.tau = np.array([tau_x, tau_y, 0.0, 0.0, 0.0, tau_psi])
+        self.publish_thrusters(f)
+
+    def publish_thrusters(self, f):
+        msg = JointState()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.name = [p["name"] for p in self.thrusters]
+        msg.position = self.alpha.tolist()  # actual angle alpha [rad]
+        msg.velocity = self.omega.tolist()  # actual propeller speed omega [rad/s]
+        msg.effort = f.tolist()             # actual thrust f [N]
+        self.thruster_pub.publish(msg)
+
     def step(self):
         self.counter += 1
+
+        if self.thrusters:
+            self.update_thrusters()
 
         if self.dof == 3:
             tau = self.tau[[0, 1, 5]]
