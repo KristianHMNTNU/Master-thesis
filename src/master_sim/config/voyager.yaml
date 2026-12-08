@@ -1,0 +1,9 @@
+# /** instead of mcsim_node because the node runs in the /voyager namespace.
+# With the key mcsim_node this file is silently ignored and the node starts as CSAD.
+/**:
+  ros__parameters:
+    vessel: "Voyager_DP_3DOF"
+    dt: 0.01
+    initial_pose: [0.0, 0.0, 0.0]   # [x, y, psi]
+    current_speed: 0.0              # m/s
+    current_direction: 0.0          # rad

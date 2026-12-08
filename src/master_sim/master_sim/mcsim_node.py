@@ -2,6 +2,7 @@ import rclpy
 from rclpy.node import Node
 import numpy as np
 from mcsimpy.simulator import CSAD_DP_6DOF, CSADMan3DOF, RVG_DP_6DOF, GunnerusManeuvering3DoF
+from master_sim.voyager import Voyager_DP_3DOF
 from nav_msgs.msg import Odometry
 from scipy.spatial.transform import Rotation
 from geometry_msgs.msg import Wrench, WrenchStamped, TransformStamped
@@ -12,6 +13,7 @@ VESSELS = {
     "CSADMan3DOF": CSADMan3DOF,
     "RVG_DP_6DOF": RVG_DP_6DOF,
     "GunnerusManeuvering3DoF": GunnerusManeuvering3DoF,
+    "Voyager_DP_3DOF": Voyager_DP_3DOF,
 }
 
 
