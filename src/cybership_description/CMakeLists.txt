@@ -4,7 +4,7 @@ project(cybership_description)
 find_package(ament_cmake REQUIRED)
 
 install(
-  DIRECTORY launch urdf meshes
+  DIRECTORY urdf meshes
   DESTINATION share/${PROJECT_NAME}
 )
 
