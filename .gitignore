@@ -11,3 +11,9 @@ __pycache__/
 .vscode/
 # Test plots
 src/master_sim/scripts/plots/
+
+# Screen recordings
+videos/
+
+# Python venv
+venv/
