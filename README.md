@@ -174,23 +174,23 @@ ros2 run master_sim lab_bridge --ros-args -r __ns:=/voyager
 
 Setpoint for an azimuth. If u = 0, the angle setpoint is the current angle:
 
-$$\alpha_d = \alpha_{cmd}, \qquad \omega_d = \operatorname{clip}(u, 0, 1)\,\omega_{max}$$
+$$\alpha_d = \alpha_{cmd}, \qquad \omega_d = \mathrm{clip}(u, 0, 1)\,\omega_{max}$$
 
 Setpoint for a tunnel:
 
-$$\omega_d = \operatorname{clip}(u, -1, 1)\,\omega_{max}$$
+$$\omega_d = \mathrm{clip}(u, -1, 1)\,\omega_{max}$$
 
 Propeller speed, first order with rate limit:
 
-$$\dot\omega = -\operatorname{sat}\left(\frac{\omega - \omega_d}{T_\omega},\ \dot\omega_{max}\right)$$
+$$\dot\omega = -\mathrm{sat}\left(\frac{\omega - \omega_d}{T_\omega},\ \dot\omega_{max}\right)$$
 
 Azimuth angle, first order with rate limit, shortest way round:
 
-$$\dot\alpha = -\operatorname{sat}\left(\frac{\operatorname{wrap}(\alpha - \alpha_d)}{T_\alpha},\ \dot\alpha_{max}\right)$$
+$$\dot\alpha = -\mathrm{sat}\left(\frac{\mathrm{wrap}(\alpha - \alpha_d)}{T_\alpha},\ \dot\alpha_{max}\right)$$
 
 Forward Euler step:
 
-$$\omega_{k+1} = \omega_k + \Delta t\,\dot\omega_k, \qquad \alpha_{k+1} = \operatorname{wrap}(\alpha_k + \Delta t\,\dot\alpha_k)$$
+$$\omega_{k+1} = \omega_k + \Delta t\,\dot\omega_k, \qquad \alpha_{k+1} = \mathrm{wrap}(\alpha_k + \Delta t\,\dot\alpha_k)$$
 
 Thrust:
 
