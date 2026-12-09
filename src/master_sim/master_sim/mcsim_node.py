@@ -65,10 +65,6 @@ class McsimNode(Node):
         self.log_every = round(1.0 / self.dt)
 
     def setup_thrusters(self):
-        """Read thruster parameters and subscribe to one force topic per thruster.
-
-        Vessels without thruster_names in the config get no thrusters and keep the tau input.
-        """
         self.declare_parameter("thruster_names", Parameter.Type.STRING_ARRAY)
         try:
             names = self.get_parameter("thruster_names").value
@@ -101,7 +97,6 @@ class McsimNode(Node):
         self.u[i] = [msg.force.x, msg.force.y]
 
     def update_thrusters(self):
-        """One time step for all thrusters: command -> setpoint -> dynamics -> thrust -> tau."""
         f = np.zeros(len(self.thrusters))
         for i, p in enumerate(self.thrusters):
             alpha_d, omega_d = command_to_setpoint(self.u[i, 0], self.u[i, 1], self.alpha[i], p)
