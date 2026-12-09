@@ -159,6 +159,17 @@ The tunnel angle is fixed at pi/2.
 
 `simulator/tau` is the sum of all thrusters: `force.x` (surge, N), `force.y` (sway, N), `torque.z` (yaw, Nm). The other fields are 0.
 
+## Running in the lab
+
+On Voyager, run `lab_bridge` instead of the simulator. It takes the same command on `/voyager/thrusters/command` and sends one `geometry_msgs/Wrench` per thruster to the thruster drivers on `/voyager/thruster/<name>/command`.
+
+```bash
+ros2 run master_sim lab_bridge --ros-args -r __ns:=/voyager
+```
+
+- The thruster drivers start disabled. Enable them with: `ros2 service call /voyager/thruster/enable std_srvs/srv/Empty`
+- The drivers have a 2 s watchdog. Without a new command for 2 s, angle and speed are set to 0.
+
 ## What happens each time step
 
 Setpoint for an azimuth. If u = 0, the angle setpoint is the current angle:
@@ -248,6 +259,7 @@ ros2 param set /voyager/mcsim_node current_speed 0.1
 | `requirements.txt` | pip packages for the venv |
 | `docs/turn_test.gif` | GIF at the top of this README |
 | `src/master_sim/master_sim/mcsim_node.py` | Simulator node |
+| `src/master_sim/master_sim/lab_bridge.py` | Sends the command to the thruster drivers in the lab |
 | `src/master_sim/master_sim/thruster_model.py` | Thruster dynamics, thrust and B(alpha) |
 | `src/master_sim/master_sim/voyager.py` | Voyager 3 DOF vessel model (M and D) |
 | `src/master_sim/config/voyager.yaml` | Voyager parameters and thrusters |

@@ -29,7 +29,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'mcsim_node = master_sim.mcsim_node:main'
+            'mcsim_node = master_sim.mcsim_node:main',
+            'lab_bridge = master_sim.lab_bridge:main',
         ],
     },
 )
