@@ -5,7 +5,7 @@
 ## What it is
 
 A ROS 2 node that simulates vessels with mcsimpy and publishes their motion.
-Voyager has thruster dynamics and takes one command per thruster, like the real vessel; CSAD takes a force vector tau.
+Voyager has thruster dynamics and takes u and alpha for its thrusters; CSAD takes a force vector tau.
 
 ## Installation
 
@@ -71,7 +71,7 @@ ros2 run plotjuggler plotjuggler
 ros2 launch master_sim voyager.launch.py
 ```
 
-RViz opens with Voyager. The log shows `Simulating Voyager_DP_3DOF (3 DOF)` and one `Listening for ...` line per thruster.
+RViz opens with Voyager. The log shows `Simulating Voyager_DP_3DOF (3 DOF)` and `Listening for u ... on /voyager/thrusters/command`.
 In a second terminal, `ros2 topic hz /voyager/measurement/odom` shows about 100 Hz.
 
 ### WSL
@@ -96,9 +96,7 @@ Voyager, in the `/voyager` namespace:
 
 | Topic | Direction | Type | Content |
 |---|---|---|---|
-| `thruster/tunnel/command` | in | `geometry_msgs/Wrench` | Command to the tunnel thruster. Same topic as on the real vessel. |
-| `thruster/port/command` | in | `geometry_msgs/Wrench` | Command to the port azimuth. Same topic as on the real vessel. |
-| `thruster/starboard/command` | in | `geometry_msgs/Wrench` | Command to the starboard azimuth. Same topic as on the real vessel. |
+| `thrusters/command` | in | `std_msgs/Float32MultiArray` | u and alpha for all thrusters. Same format as in the lab. |
 | `measurement/odom` | out | `nav_msgs/Odometry` | Position and heading in NED (`world`), velocities in body frame. |
 | `simulator/thrusters` | out | `sensor_msgs/JointState` | Actual angle, propeller speed and thrust per thruster. Simulator only. |
 | `simulator/tau` | out | `geometry_msgs/WrenchStamped` | Total force and moment from the thrusters. Simulator only. |
@@ -109,24 +107,33 @@ CSAD (`/csad`) has no thrusters. It takes tau on `control/force/command` (`geome
 
 ## What to send
 
-- `u` is normalized to [-1, 1]. It is the fraction of max propeller speed, not a force.
-- Azimuth: uses `force.x` and `force.y`. The direction gives the angle. The length gives the propeller speed, limited to 1.
-- Tunnel: uses only `force.x`. The sign gives the direction.
+One message on `/voyager/thrusters/command` (`std_msgs/Float32MultiArray`):
+
+```
+[u_tunnel, u_port, u_stb, alpha_port, alpha_stb]
+```
+
+The order is set by `u_order` and `alpha_order` in `voyager.yaml`.
+
+- `u` is the fraction of max propeller speed, not a force.
+- Azimuth: u in [0, 1], negative u gives 0. `alpha` in rad gives the direction of the thrust.
+- Azimuth with u = 0: the angle stays where it is.
+- Tunnel: u in [-1, 1]. The sign gives the direction (+ is starboard).
 - Thrust goes as u²: u = 0.5 gives 1/4 of `f_max`.
 - For a desired thrust f_d: u = sqrt(f_d / f_max).
-- There is no watchdog. A thruster keeps the last command until it gets a new one.
+- There is no watchdog. The thrusters keep the last command until a new one comes.
 
 Examples:
 
 ```bash
-# Port azimuth forward at half speed
-ros2 topic pub --once /voyager/thruster/port/command geometry_msgs/msg/Wrench "{force: {x: 0.5, y: 0.0}}"
+# Port forward, starboard backward: the vessel turns to starboard
+ros2 topic pub --once /voyager/thrusters/command std_msgs/msg/Float32MultiArray "{data: [0.0, 1.0, 1.0, 0.0, 3.1416]}"
 
-# Tunnel to starboard at full speed
-ros2 topic pub --once /voyager/thruster/tunnel/command geometry_msgs/msg/Wrench "{force: {x: 1.0}}"
+# Tunnel to starboard at half speed
+ros2 topic pub --once /voyager/thrusters/command std_msgs/msg/Float32MultiArray "{data: [0.5, 0.0, 0.0, 0.0, 0.0]}"
 
-# Stop the port azimuth
-ros2 topic pub --once /voyager/thruster/port/command geometry_msgs/msg/Wrench "{}"
+# Stop all thrusters
+ros2 topic pub --once /voyager/thrusters/command std_msgs/msg/Float32MultiArray "{data: [0.0, 0.0, 0.0, 0.0, 0.0]}"
 ```
 
 Fixed test commands with plots (cases: `forward`, `starboard`, `turn`). Restart the simulator between cases:
@@ -154,13 +161,13 @@ The tunnel angle is fixed at pi/2.
 
 ## What happens each time step
 
-Setpoint for an azimuth. If ‖u‖ ≤ `u_min`, the angle setpoint is the current angle:
+Setpoint for an azimuth. If u = 0, the angle setpoint is the current angle:
 
-$$\alpha_d = \operatorname{atan2}(u_y, u_x), \qquad \omega_d = \min(\lVert u \rVert, 1)\,\omega_{max}$$
+$$\alpha_d = \alpha_{cmd}, \qquad \omega_d = \operatorname{clip}(u, 0, 1)\,\omega_{max}$$
 
 Setpoint for a tunnel:
 
-$$\omega_d = \operatorname{sat}(u_x, 1)\,\omega_{max}$$
+$$\omega_d = \operatorname{clip}(u, -1, 1)\,\omega_{max}$$
 
 Propeller speed, first order with rate limit:
 
@@ -198,8 +205,10 @@ $$M\dot\nu + D(\nu - \nu_c) = \tau, \qquad \dot\eta = R(\psi)\,\nu$$
 | `current_speed` | m/s | Current speed | |
 | `current_direction` | rad | Direction the current goes towards, in NED | |
 | `thruster_names` | | Thrusters to simulate. Without it the node takes tau. | |
+| `command_topic` | | Topic for u and alpha | |
+| `u_order` | | Which thruster each u in the message belongs to | Same as lab |
+| `alpha_order` | | Which thruster each alpha in the message belongs to | Same as lab |
 | `type` | | `tunnel` or `azimuth` | Real |
-| `topic` | | Command topic | Real |
 | `l_x`, `l_y` | m | Thruster position | Real |
 | `alpha` | rad | Fixed tunnel angle | Real |
 | `t_alpha` | s | Time constant for the angle | Placeholder |
@@ -208,7 +217,6 @@ $$M\dot\nu + D(\nu - \nu_c) = \tau, \qquad \dot\eta = R(\psi)\,\nu$$
 | `t_omega` | s | Time constant for the propeller speed | Placeholder |
 | `omega_dot_max` | rad/s² | Max propeller acceleration | Placeholder |
 | `f_max` | N | Thrust at omega_max | Placeholder |
-| `u_min` | | Below this ‖u‖ the azimuth keeps its angle | Same as lab (0) |
 
 The current can be changed while running:
 
@@ -222,6 +230,7 @@ ros2 param set /voyager/mcsim_node current_speed 0.1
 - `omega_max` and `omega_dot_max` together set the time from zero to full propeller speed: `omega_max / omega_dot_max`. If one is changed, change the other by the same factor to keep that time.
 - `omega_max` alone does not change the thrust.
 - The names in `thruster_names` must match the names under `thrusters`.
+- The names in `u_order` and `alpha_order` must be in `thruster_names`.
 - With a namespace, the yaml file must start with `/**:`.
 - Run `python3 -m colcon build --symlink-install` after changes, and restart the simulator.
 

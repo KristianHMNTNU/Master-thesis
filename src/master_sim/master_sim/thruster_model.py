@@ -25,19 +25,17 @@ def step_dynamics(alpha, omega, alpha_d, omega_d, p, dt):
     return alpha, omega
 
 
-# Command u (force.x, force.y in [-1, 1]) -> desired angle and propeller speed
-def command_to_setpoint(u_x, u_y, alpha, p):
-    # Tunnel: only force.x is used
+# Command u (and alpha for azimuths) -> desired angle and propeller speed
+def command_to_setpoint(u, alpha_cmd, alpha, p):
+    # Tunnel: fixed angle, the sign of u gives the direction
     if p["type"] == "tunnel":
-        return alpha, np.clip(u_x, -1.0, 1.0) * p["omega_max"]
+        return alpha, np.clip(u, -1.0, 1.0) * p["omega_max"]
 
-    u_norm = np.hypot(u_x, u_y)
-    # Limited to 1 here. The lab driver (azimuth.cpp) does not limit it.
-    omega_d = min(u_norm, 1.0) * p["omega_max"]
-    if u_norm <= p["u_min"]:
-        # Zero command: keep the current angle, like in the lab
-        return alpha, omega_d
-    return np.arctan2(u_y, u_x), omega_d
+    # Azimuth: only positive thrust, the angle gives the direction
+    omega_d = np.clip(u, 0.0, 1.0) * p["omega_max"]
+    if u == 0:
+        return alpha, omega_d  # keep the current angle, like in the lab
+    return alpha_cmd, omega_d
 
 
 # Thrust from propeller speed: f = f_max * n|n|, n = omega / omega_max

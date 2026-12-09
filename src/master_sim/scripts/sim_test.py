@@ -11,30 +11,27 @@ import numpy as np
 import matplotlib.pyplot as plt
 import rclpy
 from rclpy.node import Node
-from geometry_msgs.msg import Wrench
+from std_msgs.msg import Float32MultiArray
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import JointState
 from scipy.spatial.transform import Rotation
 
 NS = "/voyager"
 DURATION = 20.0  # [s]
-# Fixed commands (force.x, force.y) per thruster, and the expected motion
+# Fixed command [u_tunnel, u_port, u_stb, alpha_port, alpha_stb], and the expected motion
 CASES = {
-    "forward": ({"tunnel": (0.0, 0.0), "port": (1.0, 0.0), "starboard": (1.0, 0.0)},
-                "u > 0, v = 0, r = 0"),
-    "starboard": ({"tunnel": (1.0, 0.0), "port": (0.0, 1.0), "starboard": (0.0, 1.0)},
-                  "v > 0"),
-    "turn": ({"tunnel": (0.0, 0.0), "port": (1.0, 0.0), "starboard": (-1.0, 0.0)},
-             "r > 0"),
+    "forward": ([0.0, 1.0, 1.0, 0.0, 0.0], "u > 0, v = 0, r = 0"),
+    "starboard": ([1.0, 1.0, 1.0, np.pi / 2, np.pi / 2], "v > 0"),
+    "turn": ([0.0, 1.0, 1.0, 0.0, np.pi], "r > 0"),
 }
 PLOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plots")
 
 
 class SimTest(Node):
-    def __init__(self, commands):
+    def __init__(self, command):
         super().__init__("sim_test")
-        self.commands = commands
-        self.pubs = {name: self.create_publisher(Wrench, f"{NS}/thruster/{name}/command", 10) for name in commands}
+        self.command = command
+        self.pub = self.create_publisher(Float32MultiArray, f"{NS}/thrusters/command", 10)
         self.create_subscription(Odometry, f"{NS}/measurement/odom", self.odom_callback, 10)
         self.create_subscription(JointState, f"{NS}/simulator/thrusters", self.thruster_callback, 10)
         self.create_timer(0.1, self.publish_commands)
@@ -47,11 +44,10 @@ class SimTest(Node):
         return (self.get_clock().now() - self.t0).nanoseconds * 1e-9
 
     def publish_commands(self, zero=False):
-        for name, (u_x, u_y) in self.commands.items():
-            msg = Wrench()
-            if not zero:
-                msg.force.x, msg.force.y = u_x, u_y
-            self.pubs[name].publish(msg)
+        data = list(self.command)
+        if zero:
+            data[:3] = [0.0, 0.0, 0.0]  # u = 0, keep the angles
+        self.pub.publish(Float32MultiArray(data=[float(x) for x in data]))
 
     def odom_callback(self, msg):
         q = msg.pose.pose.orientation
@@ -67,9 +63,9 @@ class SimTest(Node):
 
 def main():
     case = sys.argv[1]
-    commands, expected = CASES[case]
+    command, expected = CASES[case]
     rclpy.init()
-    node = SimTest(commands)
+    node = SimTest(command)
     while rclpy.ok() and node.t() < DURATION:
         rclpy.spin_once(node, timeout_sec=0.1)
     node.publish_commands(zero=True)

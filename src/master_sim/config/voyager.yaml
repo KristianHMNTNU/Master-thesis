@@ -11,10 +11,16 @@
     # Positions l_x, l_y [m] from cybership_software_suite.
     # PLACEHOLDER = guessed values, change when real ones are known.
     thruster_names: ["tunnel", "port", "starboard"]
+
+    # Thruster command, same format as in the lab:
+    # Float32MultiArray [u..., alpha...] in the order below. alpha in rad.
+    command_topic: "thrusters/command"
+    u_order: ["tunnel", "port", "starboard"]
+    alpha_order: ["port", "starboard"]
+
     thrusters:
       tunnel:
         type: "tunnel"
-        topic: "thruster/tunnel/command"
         l_x: 0.3875
         l_y: 0.0
         alpha: 1.5707963267948966   # [rad] pi/2, fixed, thrust along +y
@@ -24,7 +30,6 @@
         f_max: 0.34                 # [N]       PLACEHOLDER
       port:
         type: "azimuth"
-        topic: "thruster/port/command"
         l_x: -0.4574
         l_y: -0.055
         t_alpha: 0.5                # [s]       PLACEHOLDER
@@ -33,10 +38,8 @@
         t_omega: 0.3                # [s]       PLACEHOLDER
         omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
         f_max: 0.34                 # [N]       PLACEHOLDER
-        u_min: 0.0                  # keep the angle when |u| <= u_min
       starboard:
         type: "azimuth"
-        topic: "thruster/starboard/command"
         l_x: -0.4574                # cybership_dp uses -0.4547, URDF -0.4574
         l_y: 0.055
         t_alpha: 0.5                # [s]       PLACEHOLDER
@@ -45,4 +48,3 @@
         t_omega: 0.3                # [s]       PLACEHOLDER
         omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
         f_max: 0.34                 # [N]       PLACEHOLDER
-        u_min: 0.0                  # keep the angle when |u| <= u_min

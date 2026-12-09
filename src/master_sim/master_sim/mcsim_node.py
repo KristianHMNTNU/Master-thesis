@@ -9,6 +9,7 @@ from nav_msgs.msg import Odometry
 from scipy.spatial.transform import Rotation
 from geometry_msgs.msg import Wrench, WrenchStamped, TransformStamped
 from sensor_msgs.msg import JointState
+from std_msgs.msg import Float32MultiArray
 from tf2_ros import TransformBroadcaster
 from master_sim.thruster_model import command_to_setpoint, step_dynamics, thrust, thrust_to_tau
 
@@ -24,7 +25,7 @@ VESSELS = {
 # Parameters needed for each thruster type (set in the config)
 THRUSTER_PARAMS = {
     "tunnel": ["l_x", "l_y", "alpha", "omega_max", "t_omega", "omega_dot_max", "f_max"],
-    "azimuth": ["l_x", "l_y", "t_alpha", "alpha_dot_max", "omega_max", "t_omega", "omega_dot_max", "f_max", "u_min"],
+    "azimuth": ["l_x", "l_y", "t_alpha", "alpha_dot_max", "omega_max", "t_omega", "omega_dot_max", "f_max"],
 }
 
 
@@ -60,7 +61,7 @@ class McsimNode(Node):
         self.tau_pub = self.create_publisher(WrenchStamped, "simulator/tau", 10)
         self.tf_broadcaster = TransformBroadcaster(self)
 
-        # With thrusters in the config: one command per thruster. Without: tau directly.
+        # With thrusters in the config: u and alpha. Without: tau directly.
         self.setup_thrusters()
         if self.thrusters:
             self.thruster_pub = self.create_publisher(JointState, "simulator/thrusters", 10)
@@ -81,7 +82,6 @@ class McsimNode(Node):
             prefix = f"thrusters.{name}."
             p = {"name": name}
             p["type"] = self.declare_parameter(prefix + "type", Parameter.Type.STRING).value
-            p["topic"] = self.declare_parameter(prefix + "topic", Parameter.Type.STRING).value
             for key in THRUSTER_PARAMS[p["type"]]:
                 p[key] = self.declare_parameter(prefix + key, Parameter.Type.DOUBLE).value
             self.thrusters.append(p)
@@ -89,23 +89,39 @@ class McsimNode(Node):
         # Thruster states. The tunnel angle is fixed.
         self.alpha = np.array([p.get("alpha", 0.0) for p in self.thrusters])
         self.omega = np.zeros(len(self.thrusters))
-        # Latest command (force.x, force.y) per thruster
-        self.u = np.zeros((len(self.thrusters), 2))
+        # Latest command per thruster
+        self.u = np.zeros(len(self.thrusters))
+        self.alpha_cmd = self.alpha.copy()
         self.l_x = np.array([p["l_x"] for p in self.thrusters])
         self.l_y = np.array([p["l_y"] for p in self.thrusters])
 
-        for i, p in enumerate(self.thrusters):
-            sub = self.create_subscription(Wrench, p["topic"], lambda msg, i=i: self.thruster_callback(msg, i), 10)
-            self.get_logger().info(f"Listening for {p['type']} thruster '{p['name']}' on {sub.topic_name}")
+        if not self.thrusters:
+            return
 
-    def thruster_callback(self, msg, i):
-        self.u[i] = [msg.force.x, msg.force.y]
+        # Which thruster each place in the command message belongs to
+        topic = self.declare_parameter("command_topic", Parameter.Type.STRING).value
+        u_order = self.declare_parameter("u_order", Parameter.Type.STRING_ARRAY).value
+        alpha_order = self.declare_parameter("alpha_order", Parameter.Type.STRING_ARRAY).value
+        self.u_index = [names.index(n) for n in u_order]
+        self.alpha_index = [names.index(n) for n in alpha_order]
+
+        sub = self.create_subscription(Float32MultiArray, topic, self.command_callback, 10)
+        self.get_logger().info(f"Listening for u {u_order} and alpha {alpha_order} on {sub.topic_name}")
+
+    # [u..., alpha...], same format as in the lab
+    def command_callback(self, msg):
+        n_u = len(self.u_index)
+        if len(msg.data) != n_u + len(self.alpha_index):
+            self.get_logger().warn(f"Expected {n_u + len(self.alpha_index)} values, got {len(msg.data)}")
+            return
+        self.u[self.u_index] = msg.data[:n_u]
+        self.alpha_cmd[self.alpha_index] = msg.data[n_u:]
 
     def update_thrusters(self):
         # command -> setpoint -> dynamics -> thrust -> tau
         f = np.zeros(len(self.thrusters))
         for i, p in enumerate(self.thrusters):
-            alpha_d, omega_d = command_to_setpoint(self.u[i, 0], self.u[i, 1], self.alpha[i], p)
+            alpha_d, omega_d = command_to_setpoint(self.u[i], self.alpha_cmd[i], self.alpha[i], p)
             self.alpha[i], self.omega[i] = step_dynamics(self.alpha[i], self.omega[i], alpha_d, omega_d, p, self.dt)
             f[i] = thrust(self.omega[i], p)
         tau_x, tau_y, tau_psi = thrust_to_tau(self.alpha, f, self.l_x, self.l_y)
