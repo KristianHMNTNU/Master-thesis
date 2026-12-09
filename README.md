@@ -174,35 +174,51 @@ ros2 run master_sim lab_bridge --ros-args -r __ns:=/voyager
 
 Setpoint for an azimuth. If u = 0, the angle setpoint is the current angle:
 
-$$\alpha_d = \alpha_{cmd}, \qquad \omega_d = \mathrm{clip}(u, 0, 1)\,\omega_{max}$$
+```math
+\alpha_d = \alpha_{cmd}, \qquad \omega_d = \mathrm{clip}(u, 0, 1)\,\omega_{max}
+```
 
 Setpoint for a tunnel:
 
-$$\omega_d = \mathrm{clip}(u, -1, 1)\,\omega_{max}$$
+```math
+\omega_d = \mathrm{clip}(u, -1, 1)\,\omega_{max}
+```
 
 Propeller speed, first order with rate limit:
 
-$$\dot\omega = -\mathrm{sat}\left(\frac{\omega - \omega_d}{T_\omega},\ \dot\omega_{max}\right)$$
+```math
+\dot\omega = -\mathrm{sat}\left(\frac{\omega - \omega_d}{T_\omega},\ \dot\omega_{max}\right)
+```
 
 Azimuth angle, first order with rate limit, shortest way round:
 
-$$\dot\alpha = -\mathrm{sat}\left(\frac{\mathrm{wrap}(\alpha - \alpha_d)}{T_\alpha},\ \dot\alpha_{max}\right)$$
+```math
+\dot\alpha = -\mathrm{sat}\left(\frac{\mathrm{wrap}(\alpha - \alpha_d)}{T_\alpha},\ \dot\alpha_{max}\right)
+```
 
 Forward Euler step:
 
-$$\omega_{k+1} = \omega_k + \Delta t\,\dot\omega_k, \qquad \alpha_{k+1} = \mathrm{wrap}(\alpha_k + \Delta t\,\dot\alpha_k)$$
+```math
+\omega_{k+1} = \omega_k + \Delta t\,\dot\omega_k, \qquad \alpha_{k+1} = \mathrm{wrap}(\alpha_k + \Delta t\,\dot\alpha_k)
+```
 
 Thrust:
 
-$$f = f_{max}\,\frac{\omega}{\omega_{max}}\left|\frac{\omega}{\omega_{max}}\right|$$
+```math
+f = f_{max}\,\frac{\omega}{\omega_{max}}\left|\frac{\omega}{\omega_{max}}\right|
+```
 
 Force and moment on the vessel:
 
-$$\tau = \sum_i \begin{bmatrix} \cos\alpha_i \\ \sin\alpha_i \\ l_{x,i}\sin\alpha_i - l_{y,i}\cos\alpha_i \end{bmatrix} f_i$$
+```math
+\tau = \sum_i \begin{bmatrix} \cos\alpha_i \\ \sin\alpha_i \\ l_{x,i}\sin\alpha_i - l_{y,i}\cos\alpha_i \end{bmatrix} f_i
+```
 
 Vessel model, integrated with RK4:
 
-$$M\dot\nu + D(\nu - \nu_c) = \tau, \qquad \dot\eta = R(\psi)\,\nu$$
+```math
+M\dot\nu + D(\nu - \nu_c) = \tau, \qquad \dot\eta = R(\psi)\,\nu
+```
 
 ## Parameters
 
