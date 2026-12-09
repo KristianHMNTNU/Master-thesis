@@ -15,6 +15,7 @@ def generate_launch_description():
     )
     robot_description = xacro.process_file(urdf_file).toxml()
 
+    # Simulator
     sim = Node(
         package="master_sim",
         executable="mcsim_node",
@@ -29,6 +30,7 @@ def generate_launch_description():
         arguments=["-d", rviz_config],
     )
 
+    # NED -> ENU so RViz shows the vessel the right way up
     ned_to_enu = Node(
         package="tf2_ros",
         executable="static_transform_publisher",
@@ -40,6 +42,7 @@ def generate_launch_description():
         ],
     )
 
+    # 3D model of the vessel in RViz
     model = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",

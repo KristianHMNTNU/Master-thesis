@@ -12,6 +12,7 @@ from sensor_msgs.msg import JointState
 from tf2_ros import TransformBroadcaster
 from master_sim.thruster_model import command_to_setpoint, step_dynamics, thrust, thrust_to_tau
 
+# Vessels that can be chosen with the "vessel" parameter
 VESSELS = {
     "CSAD_DP_6DOF": CSAD_DP_6DOF,
     "CSADMan3DOF": CSADMan3DOF,
@@ -20,7 +21,7 @@ VESSELS = {
     "Voyager_DP_3DOF": Voyager_DP_3DOF,
 }
 
-# Parameters read for each thruster type (see config/voyager.yaml)
+# Parameters needed for each thruster type (set in the config)
 THRUSTER_PARAMS = {
     "tunnel": ["l_x", "l_y", "alpha", "omega_max", "t_omega", "omega_dot_max", "f_max"],
     "azimuth": ["l_x", "l_y", "t_alpha", "alpha_dot_max", "omega_max", "t_omega", "omega_dot_max", "f_max", "u_min"],
@@ -32,6 +33,7 @@ class McsimNode(Node):
     def __init__(self):
         super().__init__("mcsim_node")
 
+        # Default values, overwritten by config/<vessel>.yaml
         self.declare_parameter("vessel", "CSAD_DP_6DOF")
         self.declare_parameter("dt", 0.01)
         self.declare_parameter("initial_pose", [0.0, 0.0, 0.0])
@@ -42,6 +44,7 @@ class McsimNode(Node):
         self.dt = self.get_parameter("dt").value
         x0, y0, psi0 = self.get_parameter("initial_pose").value
 
+        # Vessel model and start position
         self.vessel = VESSELS[vessel_name](dt=self.dt, method="RK4")
         self.dof = self.vessel._dof
         if self.dof == 3:
@@ -56,6 +59,8 @@ class McsimNode(Node):
         self.odom_pub = self.create_publisher(Odometry, "measurement/odom", 10)
         self.tau_pub = self.create_publisher(WrenchStamped, "simulator/tau", 10)
         self.tf_broadcaster = TransformBroadcaster(self)
+
+        # With thrusters in the config: one command per thruster. Without: tau directly.
         self.setup_thrusters()
         if self.thrusters:
             self.thruster_pub = self.create_publisher(JointState, "simulator/thrusters", 10)
@@ -69,7 +74,7 @@ class McsimNode(Node):
         try:
             names = self.get_parameter("thruster_names").value
         except ParameterUninitializedException:
-            names = []
+            names = []  # no thrusters in the config
 
         self.thrusters = []
         for name in names:
@@ -81,7 +86,7 @@ class McsimNode(Node):
                 p[key] = self.declare_parameter(prefix + key, Parameter.Type.DOUBLE).value
             self.thrusters.append(p)
 
-        # States, start at 0. The tunnel angle is fixed.
+        # Thruster states. The tunnel angle is fixed.
         self.alpha = np.array([p.get("alpha", 0.0) for p in self.thrusters])
         self.omega = np.zeros(len(self.thrusters))
         # Latest command (force.x, force.y) per thruster
@@ -97,6 +102,7 @@ class McsimNode(Node):
         self.u[i] = [msg.force.x, msg.force.y]
 
     def update_thrusters(self):
+        # command -> setpoint -> dynamics -> thrust -> tau
         f = np.zeros(len(self.thrusters))
         for i, p in enumerate(self.thrusters):
             alpha_d, omega_d = command_to_setpoint(self.u[i, 0], self.u[i, 1], self.alpha[i], p)
@@ -121,6 +127,7 @@ class McsimNode(Node):
         if self.thrusters:
             self.update_thrusters()
 
+        # 3 DOF models only use surge, sway and yaw
         if self.dof == 3:
             tau = self.tau[[0, 1, 5]]
         else:
@@ -134,6 +141,7 @@ class McsimNode(Node):
         eta = self.vessel.get_eta()
         nu = self.vessel.get_nu()
 
+        # Back to 6 DOF so the publishing is the same for all vessels
         if self.dof == 3:
             eta = np.array([eta[0], eta[1], 0.0, 0.0, 0.0, eta[2]])
             nu = np.array([nu[0], nu[1], 0.0, 0.0, 0.0, nu[2]])
@@ -183,6 +191,7 @@ class McsimNode(Node):
         t.transform.rotation.w = q[3]
         self.tf_broadcaster.sendTransform(t)
 
+    # Only used for vessels without thrusters
     def force_callback(self, msg):
         self.tau[0] = msg.force.x
         self.tau[1] = msg.force.y

@@ -1,3 +1,4 @@
+# /** (not mcsim_node), otherwise the params are ignored in the /voyager namespace
 /**:
   ros__parameters:
     vessel: "Voyager_DP_3DOF"
@@ -6,9 +7,9 @@
     current_speed: 0.0              # m/s
     current_direction: 0.0          # rad
 
-    # Thrusters. Vessels with thruster_names take thruster commands, the others take tau.
-    # Geometry [m] from cybership_software_suite (cybership_dp/voyager/force_controller.py),
-    # assumed relative to the same origin as M and D (see master_sim/voyager.py).
+    # Thrusters. Remove thruster_names to send tau directly instead.
+    # Positions l_x, l_y [m] from cybership_software_suite.
+    # PLACEHOLDER = guessed values, change when real ones are known.
     thruster_names: ["tunnel", "port", "starboard"]
     thrusters:
       tunnel:
@@ -32,11 +33,11 @@
         t_omega: 0.3                # [s]       PLACEHOLDER
         omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
         f_max: 0.34                 # [N]       PLACEHOLDER
-        u_min: 0.0                  # angle held only when the command is exactly 0, as in the lab
+        u_min: 0.0                  # keep the angle when |u| <= u_min
       starboard:
         type: "azimuth"
         topic: "thruster/starboard/command"
-        l_x: -0.4574                # symmetric with port (cybership_dp uses -0.4547, the URDF -0.4574)
+        l_x: -0.4574                # cybership_dp uses -0.4547, URDF -0.4574
         l_y: 0.055
         t_alpha: 0.5                # [s]       PLACEHOLDER
         alpha_dot_max: 2.0          # [rad/s]   PLACEHOLDER
@@ -44,4 +45,4 @@
         t_omega: 0.3                # [s]       PLACEHOLDER
         omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
         f_max: 0.34                 # [N]       PLACEHOLDER
-        u_min: 0.0                  # angle held only when the command is exactly 0, as in the lab
+        u_min: 0.0                  # keep the angle when |u| <= u_min
