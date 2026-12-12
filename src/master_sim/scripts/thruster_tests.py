@@ -147,7 +147,7 @@ def test_negative_u():
 
 
 def test_tau():
-    """tau = B(alpha) f against hand-calculated cases with Voyager geometry, and against mcsimpy."""
+    """tau = T(alpha) f against hand-calculated cases with Voyager geometry, and against mcsimpy."""
     cases = [
         # alpha [tunnel, port, stb], f [tunnel, port, stb], expected tau, description
         ([A_T, 0.0, 0.0], [0.0, 1.0, 1.0], [2.0, 0.0, 0.0], "both azimuths forward: pure surge"),

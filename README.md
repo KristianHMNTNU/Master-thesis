@@ -276,7 +276,7 @@ ros2 param set /voyager/mcsim_node current_speed 0.1
 | `docs/turn_test.gif` | GIF at the top of this README |
 | `src/master_sim/master_sim/mcsim_node.py` | Simulator node |
 | `src/master_sim/master_sim/lab_bridge.py` | Sends the command to the thruster drivers in the lab |
-| `src/master_sim/master_sim/thruster_model.py` | Thruster dynamics, thrust and B(alpha) |
+| `src/master_sim/master_sim/thruster_model.py` | Thruster dynamics, thrust and T(alpha) |
 | `src/master_sim/master_sim/voyager.py` | Voyager 3 DOF vessel model (M and D) |
 | `src/master_sim/config/voyager.yaml` | Voyager parameters and thrusters |
 | `src/master_sim/config/csad.yaml` | CSAD parameters |

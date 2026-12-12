@@ -44,14 +44,14 @@ def thrust(omega, p):
     return p["f_max"] * n * abs(n)
 
 
-# tau = B(alpha) f, same B as ThrusterDynamics in mcsimpy
+# tau = T(alpha) f, same thrust configuration matrix as ThrusterDynamics in mcsimpy
 def thrust_to_tau(alpha, f, l_x, l_y):
     alpha = np.asarray(alpha)
     l_x = np.asarray(l_x)
     l_y = np.asarray(l_y)
-    B = np.array([
+    T = np.array([
         np.cos(alpha),
         np.sin(alpha),
         l_x * np.sin(alpha) - l_y * np.cos(alpha),
     ])
-    return B @ np.asarray(f)
+    return T @ np.asarray(f)
