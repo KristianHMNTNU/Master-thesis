@@ -151,3 +151,17 @@ def update_laws_modified(e, tau_bl, K_hat_T, b_hat, P_eps_inv, B, Gamma_k, Gamma
         K_hat_T_dot[:, j] = projection(K_hat_T[:, j], y_K[:, j], Gamma_k, theta_max_K, eps_p)
 
     return K_hat_T_dot, b_hat_dot
+
+def rotation_matrix(psi):
+    # R(psi) from the kinematics, rotates from body to north-east
+    c = np.cos(psi)
+    s = np.sin(psi)
+    R = np.array([[c, -s, 0.0],
+                  [s,  c, 0.0],
+                  [0.0, 0.0, 1.0]])
+    return R
+
+
+def wrap_angle(angle):
+    # Wraps an angle to [-pi, pi)
+    return (angle + np.pi) % (2.0 * np.pi) - np.pi
