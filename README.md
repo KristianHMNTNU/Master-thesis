@@ -243,7 +243,7 @@ M\dot\nu + D(\nu - \nu_c) = \tau, \qquad \dot\eta = R(\psi)\,\nu
 | `omega_max` | rad/s | Propeller speed at u = 1 | Placeholder |
 | `t_omega` | s | Time constant for the propeller speed | Placeholder |
 | `omega_dot_max` | rad/s² | Max propeller acceleration | Placeholder |
-| `f_max` | N | Thrust at omega_max | Placeholder |
+| `f_max` | N | Thrust at omega_max | Gezer and Skjetne (2024) |
 
 The current can be changed while running:
 
@@ -263,7 +263,7 @@ ros2 param set /voyager/mcsim_node current_speed 0.1
 
 ## Assumptions
 
-- All thruster dynamics values and `f_max` are placeholders.
+- All thruster dynamics values are placeholders. `f_max` = 1 N follows Gezer and Skjetne (2024).
 - Thrust is quadratic in propeller speed.
 - The origin of M and D is the same point as the thruster positions are given relative to.
 - The azimuths can rotate freely through 180 degrees.

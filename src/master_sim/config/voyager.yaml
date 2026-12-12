@@ -27,7 +27,7 @@
         omega_max: 100.0            # [rad/s]   PLACEHOLDER
         t_omega: 0.3                # [s]       PLACEHOLDER
         omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
-        f_max: 0.34                 # [N]       PLACEHOLDER
+        f_max: 1.0                  # [N]       Gezer and Skjetne (2024)
       port:
         type: "azimuth"
         l_x: -0.4574
@@ -37,7 +37,7 @@
         omega_max: 100.0            # [rad/s]   PLACEHOLDER
         t_omega: 0.3                # [s]       PLACEHOLDER
         omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
-        f_max: 0.34                 # [N]       PLACEHOLDER
+        f_max: 1.0                  # [N]       Gezer and Skjetne (2024)
       starboard:
         type: "azimuth"
         l_x: -0.4574                # cybership_dp uses -0.4547, URDF -0.4574
@@ -47,4 +47,4 @@
         omega_max: 100.0            # [rad/s]   PLACEHOLDER
         t_omega: 0.3                # [s]       PLACEHOLDER
         omega_dot_max: 200.0        # [rad/s^2] PLACEHOLDER
-        f_max: 0.34                 # [N]       PLACEHOLDER
+        f_max: 1.0                  # [N]       Gezer and Skjetne (2024)
