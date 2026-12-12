@@ -289,7 +289,8 @@ ros2 param set /voyager/mcsim_node current_speed 0.1
 | `src/master_sim/scripts/thruster_tests.py` | Offline tests of the thruster model, without ROS |
 | `src/master_sim/scripts/sim_test.py` | Fixed thruster commands to the running simulator, with plots |
 | `src/cybership_description/` | URDF and 3D models for RViz |
-| `MRAC/` | Controller under development. Not part of the simulator. |
+| `src/master_control/` | ROS2 package with the observer, velocity controllers (PI, MRAC) and thrust allocation. Not part of the simulator. |
+| `scripts/` | Plain Python scripts without ROS2, such as offline simulations and analysis. |
 
 ## Credits
 

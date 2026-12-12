@@ -1,6 +1,6 @@
 import numpy as np
 
-from functions import lqr_pi_gain, pi_control
+from master_control.functions import lqr_pi_gain, pi_control
 
 
 class PIController:

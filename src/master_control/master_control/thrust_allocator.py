@@ -59,6 +59,8 @@ class ThrustAllocator:
 
         self.mu = mu         # maneuvering gradient gain, pulls xi_d towards xi
 
+        # Start without preferred directions, change later with set_reference
+        self.set_reference(None, [0.0])
 
     def set_reference(self, alpha_ref, sigma_ref):
         # alpha_ref: one reference angle per azimuth [rad], or None for no preferred direction

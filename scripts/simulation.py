@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from functions import (lqr_gain, lqr_pi_gain, vessel_dynamics, desired_velocity,
+from master_control.functions import (lqr_gain, lqr_pi_gain, vessel_dynamics, desired_velocity,
                        baseline_control, pi_control, reference_matrix,
                        reference_model_dynamics, observer_gain, adaptive_control,
                        update_laws, update_laws_modified)

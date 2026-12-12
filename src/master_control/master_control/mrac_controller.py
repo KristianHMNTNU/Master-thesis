@@ -1,6 +1,6 @@
 import numpy as np
 
-from functions import (lqr_gain, reference_matrix, observer_gain, baseline_control,
+from master_control.functions import (lqr_gain, reference_matrix, observer_gain, baseline_control,
                        adaptive_control, update_laws, update_laws_modified,
                        reference_model_dynamics)
 
