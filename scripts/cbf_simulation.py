@@ -152,14 +152,16 @@ names = ["u [m/s]", "v [m/s]", "r [rad/s]"]
 fig2, axes2 = plt.subplots(3, 1, sharex=True, figsize=(9, 8))
 for i in range(3):
     ax = axes2[i]
-    ax.plot(log_pi["t"], log_pi["nu_d"][:, i], "--", color=color_ref, linewidth=1.5, label=r"$\nu_d$")
+    # Each controller is compared with its own nu_d, since the two runs take different paths
+    ax.plot(log_pi["t"], log_pi["nu_d"][:, i], "--", color=color_pi, linewidth=1.5, label=r"$\nu_d$ PI")
     ax.plot(log_pi["t"], log_pi["nu"][:, i], color=color_pi, linewidth=2, label="PI")
+    ax.plot(log_mrac["t"], log_mrac["nu_d"][:, i], "--", color=color_mrac, linewidth=1.5, label=r"$\nu_d$ MRAC")
     ax.plot(log_mrac["t"], log_mrac["nu"][:, i], color=color_mrac, linewidth=2, label="MRAC")
     ax.set_ylabel(names[i])
     ax.grid(True, alpha=0.3)
 axes2[2].set_xlabel("t [s]")
 handles, labels = axes2[0].get_legend_handles_labels()
-fig2.legend(handles, labels, loc="upper center", ncol=3, frameon=False)
+fig2.legend(handles, labels, loc="upper center", ncol=4, frameon=False)
 fig2.tight_layout(rect=(0, 0, 1, 0.96))
 
 # Distance to the obstacle edge and length of the reference acceleration
