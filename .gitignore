@@ -18,3 +18,7 @@ videos/
 
 # Python venv
 venv/
+
+# ros2 bags and plots made from them
+bags/
+scripts/plots/
