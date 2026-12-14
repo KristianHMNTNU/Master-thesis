@@ -161,7 +161,13 @@ def rotation_matrix(psi):
                   [0.0, 0.0, 1.0]])
     return R
 
-
 def wrap_angle(angle):
     # Wraps an angle to [-pi, pi)
     return (angle + np.pi) % (2.0 * np.pi) - np.pi
+
+def limit_length(x, x_max):
+    # Shortens the vector x to the length x_max if it is longer, and keeps the direction
+    length = np.linalg.norm(x)
+    if length > x_max:
+        x = x_max * x / length
+    return x
