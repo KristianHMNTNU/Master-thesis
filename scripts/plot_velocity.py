@@ -13,9 +13,11 @@
 #   /voyager/measurement/odom    true velocity from the simulator
 #   /voyager/control/tau_cmd     force and moment from the velocity controller
 #   /voyager/simulator/tau       force and moment the thrusters actually give
+# Optional:
+#   /voyager/observer/odom       estimated velocity, drawn dotted if it is in the bag
 #
 # Saved in scripts/plots/<name of the first bag>/:
-#   vel_tracking   desired and true velocity
+#   vel_tracking   desired, true and (if recorded) estimated velocity
 #   vel_forces     commanded (solid) and actual (dashed) force and moment
 
 import os
@@ -49,12 +51,22 @@ def load(bag):
     eta, nu = odom_arrays(meas)
     t, eta, nu = remove_spikes(t, eta, nu)
 
+    # Estimated velocity from the observer, only if it was recorded
+    t_hat, nu_hat = None, None
+    if len(data.get("/voyager/observer/odom", ([], []))[1]) > 0:
+        t_hat, obs = data["/voyager/observer/odom"]
+        t_hat = stamp_times(t_hat, obs)
+        eta_hat, nu_hat = odom_arrays(obs)
+        t_hat, eta_hat, nu_hat = remove_spikes(t_hat, eta_hat, nu_hat)
+        t_hat = t_hat - t0
+
     t_cmd, cmd = get_topic(data, "/control/tau_cmd")
     t_sim, sim = get_topic(data, "/simulator/tau")
 
     return {"name": os.path.basename(bag.rstrip("/")),
             "t_d": t_d - t0, "nu_d": nu_d,
             "t": t - t0, "nu": nu,
+            "t_hat": t_hat, "nu_hat": nu_hat,
             "t_cmd": t_cmd - t0, "tau_cmd": wrench(cmd),
             "t_sim": t_sim - t0, "tau_sim": np.array([[m.wrench.force.x, m.wrench.force.y, m.wrench.torque.z]
                                                       for m in sim])}
@@ -68,7 +80,10 @@ def plot_tracking(runs, out_dir):
         d = runs[0]
         ax.step(d["t_d"], scale[i] * d["nu_d"][:, i], where="post", color="k", ls="--", label="desired")
         for d, color in zip(runs, COLORS):
-            ax.plot(d["t"], scale[i] * d["nu"][:, i], color=color, label=d["name"])
+            ax.plot(d["t"], scale[i] * d["nu"][:, i], color=color, label=f"{d['name']}, true")
+            if d["nu_hat"] is not None:
+                ax.plot(d["t_hat"], scale[i] * d["nu_hat"][:, i], color=color, ls=":", lw=1.0,
+                        label=f"{d['name']}, estimated")
         ax.set_ylabel(labels[i])
         ax.grid(True)
     axes[0].legend(fontsize=7)
