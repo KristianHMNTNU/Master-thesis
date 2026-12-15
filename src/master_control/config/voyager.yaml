@@ -44,3 +44,17 @@
     L2: [9.0, 9.0, 7.0]
     L3: [0.9, 0.9, 0.7]
     Tb: [142.0, 142.0, 142.0]     # [s] bias time constants
+
+
+/**/velocity_controller:
+  ros__parameters:
+    dt: 0.01                       # [s]
+    controller: "pi"               # "pi" or "mrac"
+
+    # LQR weights as diagonals, from Q_ii = 1/e_max^2 and R_ii = 1/tau_max^2
+    # with e_max = [0.1 m/s, 0.1 m/s, 0.1 rad/s] and tau_max = [1 N, 1 N, 0.3 Nm]
+    Q_lqr: [100.0, 100.0, 100.0]
+    R_lqr: [1.0, 1.0, 11.1]
+
+    # PI only: weight on the integral of the velocity error
+    Q_xi: [10.0, 10.0, 10.0]
