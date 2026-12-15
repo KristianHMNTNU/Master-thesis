@@ -85,9 +85,11 @@ def load(data):
                    for m in odom])
 
     # The simulator wraps alpha to [-pi, pi), so 180 deg can show up as -180 deg.
-    # For the plots, the actual angle is moved by a multiple of 360 deg so it lies
-    # within 180 deg of the desired angle. It is the same angle, only drawn without the jump.
-    alpha = alpha_d + np.angle(np.exp(1j * (alpha - alpha_d)))
+    # For the plots, the actual angle is unwrapped in time so it has no jumps, and the
+    # desired angle is drawn within 180 deg of it. The angles are the same, only drawn
+    # without the jumps of 360 deg.
+    alpha = np.unwrap(alpha, axis=0)
+    alpha_d = alpha + np.angle(np.exp(1j * (alpha_d - alpha)))
 
     return {"t": t, "omega": omega, "omega_d": omega_d, "alpha": alpha, "alpha_d": alpha_d, "u": u,
             "t_tau": t_tau, "tau": tau, "t_nu": t_nu, "nu": nu}
