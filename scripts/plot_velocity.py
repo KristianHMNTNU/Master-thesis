@@ -6,7 +6,8 @@
 #   python3 scripts/plot_velocity.py bags/<name>
 #   python3 scripts/plot_velocity.py bags/<pi bag> bags/<mrac bag>   PI and MRAC in the same figures
 #
-# Time zero is the first message from nu_d_steps.py, so several bags line up.
+# Time zero is when nu_d_steps.py started, found from the first nonzero step in nu_d,
+# so several bags line up even if the recording started a bit late.
 #
 # Topics that must be in the bag:
 #   /voyager/guidance/nu_d       desired velocity
@@ -29,6 +30,10 @@ import matplotlib.pyplot as plt
 
 from plot_allocation import read_bag, get_topic, save, TEXT_WIDTH
 from plot_observer import odom_arrays, stamp_times, remove_spikes
+from nu_d_steps import STEPS
+
+# Start time of the first nonzero step in nu_d_steps.py
+FIRST_STEP = next(start for start, values in STEPS if any(values))
 
 COLORS = ["C0", "C1", "C2", "C3"]
 
@@ -40,10 +45,10 @@ def wrench(msgs):
 def load(bag):
     data = read_bag(bag)
 
-    # Time zero at the first desired velocity
+    # Time zero where nu_d_steps.py started, FIRST_STEP before the first nonzero step
     t_d, nu_d_msgs = get_topic(data, "/guidance/nu_d")
     nu_d = np.array([[m.linear.x, m.linear.y, m.angular.z] for m in nu_d_msgs])
-    t0 = t_d[0]
+    t0 = t_d[np.argmax(np.any(nu_d != 0, axis=1))] - FIRST_STEP
 
     # True velocity from the simulator, without the single wrong messages (see plot_observer.py)
     t, meas = get_topic(data, "/measurement/odom")
