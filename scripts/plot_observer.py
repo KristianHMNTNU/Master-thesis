@@ -67,12 +67,27 @@ def odom_arrays(msgs):
 
 
 def stamp_times(t_receive, msgs):
-    # Times from the header stamps, set when the message was made. The receive times
-    # in the bag can be late when messages are delayed, which gives false spikes in
-    # the errors. The stamps are moved by the median delay, so they share the time
-    # axis with the other topics.
+    # Times from the header stamps, set when each message was made. The receive
+    # times in the bag vary by a few ms, which shows up as noise in the errors.
+    # The stamps are moved by the median delay, so they share the time axis with
+    # the other topics.
     stamps = np.array([m.header.stamp.sec + 1e-9 * m.header.stamp.nanosec for m in msgs])
     return stamps - np.median(stamps - t_receive)
+
+
+def remove_spikes(t, eta, nu):
+    # A few single messages in the bag hold the state from about 1.2 s later than
+    # their neighbours, probably because the clock in WSL jumps. The vessel cannot
+    # move 5 cm or turn 1 deg in one time step, so a sample that jumps that far away
+    # and straight back is removed.
+    step_pos = np.hypot(np.diff(eta[:, 0]), np.diff(eta[:, 1]))
+    step_psi = np.abs(wrap(np.diff(eta[:, 2])))
+    jump = (step_pos > 0.05) | (step_psi > np.deg2rad(1.0))
+    bad = np.zeros(len(t), dtype=bool)
+    bad[1:-1] = jump[:-1] & jump[1:]
+    if np.any(bad):
+        print(f"removed {np.sum(bad)} single samples at t = {np.round(t[bad], 2)} s")
+    return t[~bad], eta[~bad], nu[~bad]
 
 
 def latest(t, times, values):
@@ -93,6 +108,8 @@ def load(data):
     t_hat = stamp_times(t_hat, obs)
     eta, nu = odom_arrays(meas)
     eta_hat, nu_hat = odom_arrays(obs)
+    t, eta, nu = remove_spikes(t, eta, nu)
+    t_hat, eta_hat, nu_hat = remove_spikes(t_hat, eta_hat, nu_hat)
     b_hat = np.array([[m.force.x, m.force.y, m.torque.z] for m in bias])
     tau_cmd = np.array([[m.force.x, m.force.y, m.torque.z] for m in cmd])
 
@@ -122,7 +139,8 @@ def load(data):
     # Not drawn while the velocity changes, or in the first 5 s after tau_cmd changes,
     # where the expression is not valid
     nu_dot = np.gradient(nu_b, t_b, axis=0)
-    changes = t_cmd[1:][np.any(np.diff(tau_cmd, axis=0) != 0, axis=1)]
+    previous = np.vstack([np.zeros(3), tau_cmd[:-1]])   # zero before the first command
+    changes = t_cmd[np.any(tau_cmd != previous, axis=1)]
     k = np.searchsorted(changes, t_b, side="right") - 1
     recent = (k >= 0) & (t_b - changes[np.maximum(k, 0)] < 5.0)
     b_exp[np.any(np.abs(nu_dot) > 1e-3, axis=1) | recent] = np.nan
