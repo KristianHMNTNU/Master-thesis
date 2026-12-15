@@ -66,3 +66,11 @@
     # Adaptation rates, low in sway and yaw since the thrusters are slow
     Gamma_k: [10.0, 5.0, 0.5]
     Gamma_b: [10.0, 5.0, 0.5]
+
+
+/**/kinematic_controller:
+  ros__parameters:
+    dt: 0.01                      # [s]
+    Kp: [0.1, 0.1]                # [1/s] diagonal of the position gain K_p
+    k_psi: 0.3                    # [1/s] heading gain
+    r_max: 0.1                    # [rad/s] largest desired yaw rate
