@@ -11,8 +11,11 @@
 # The vessel is fixed in the figure, x (forward) up and y (starboard) to the right.
 # Each thruster arrow is the force on the vessel, at the thruster position, in
 # direction alpha. The arrows in the middle are the total force (X, Y), from the
-# simulator (solid) and tau_cmd (dashed). The moment N is written as text.
-# The hull is only a sketch around the thruster positions.
+# simulator (solid) and tau_cmd (dashed). The hull is only a sketch around the
+# thruster positions.
+#
+# The snapshots are made at the text width of the report, with the command and
+# the time as title. The gif also shows X, Y and N as text in each frame.
 #
 # Saved in scripts/plots/<name>/: force_arrows.gif, force_snapshots.png and .pdf
 
@@ -26,15 +29,19 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.animation import FuncAnimation, PillowWriter
 
-from plot_allocation import read_bag, get_topic
+from plot_allocation import read_bag, get_topic, TEXT_WIDTH
 
 NAMES = ["tunnel", "port", "starboard"]
-FORCE_SCALE = 0.4   # arrow length [m] per N
+FORCE_SCALE = 0.8   # arrow length [m] per N
 FRAME_DT = 0.1      # time between frames in the gif [s]
 FPS = 20            # frames per second in the gif, 20 * 0.1 s = 2x real time
 
 # Sketch of the hull, points (x, y) [m]
 HULL = np.array([[-0.55, -0.15], [0.25, -0.15], [0.55, 0.0], [0.25, 0.15], [-0.55, 0.15]])
+
+# Limits of the plot, y horizontal and x vertical [m]
+Y_LIM = (-0.5, 0.5)
+X_LIM = (-0.8, 0.8)
 
 
 def thruster_positions():
@@ -78,24 +85,36 @@ def state_at(d, t):
             "tau_cmd": latest(t, d["t_cmd"], d["tau_cmd"], np.zeros(3))}
 
 
+def fmt(value):
+    # Two decimals, and no minus sign on values that round to zero
+    return f"{value:.2f}" if abs(value) >= 0.005 else "0.00"
+
+
 def arrow(ax, x, y, F_x, F_y, color, style="-"):
     # Arrow from (x, y) along (F_x, F_y), drawn with y to the right and x up.
     # Forces close to zero are skipped, otherwise only an arrow head is drawn.
     if np.hypot(F_x, F_y) < 0.005:
         return
     ax.annotate("", xy=(y + FORCE_SCALE * F_y, x + FORCE_SCALE * F_x), xytext=(y, x),
-                arrowprops=dict(arrowstyle="-|>", color=color, lw=2, linestyle=style,
-                                mutation_scale=15, shrinkA=0, shrinkB=0))
+                arrowprops=dict(arrowstyle="-|>", color=color, lw=1.5, linestyle=style,
+                                mutation_scale=10, shrinkA=0, shrinkB=0))
 
 
-def draw(ax, pos, s, t, legend=True):
+def legend_handles():
+    return [Line2D([], [], color="C0", lw=1.5, label="thruster force"),
+            Line2D([], [], color="C3", lw=1.5, label="total, simulator"),
+            Line2D([], [], color="k", lw=1.5, ls="--", label=r"total, $\tau_{\mathrm{cmd}}$")]
+
+
+def draw(ax, pos, s):
+    # The vessel and the arrows at one time, used both in the snapshots and the gif
     ax.clear()
 
     # Hull and thruster positions
     ax.fill(HULL[:, 1], HULL[:, 0], facecolor="lightgray", edgecolor="gray")
     for name in NAMES:
         l_x, l_y = pos[name]
-        ax.plot(l_y, l_x, "ko", ms=4)
+        ax.plot(l_y, l_x, "ko", ms=3)
 
     # Force from each thruster, in direction alpha
     for i, name in enumerate(NAMES):
@@ -108,24 +127,21 @@ def draw(ax, pos, s, t, legend=True):
     arrow(ax, 0.0, 0.0, tau[0], tau[1], "C3")
     arrow(ax, 0.0, 0.0, cmd[0], cmd[1], "k", style="--")
 
-    text = (f"t = {t:.1f} s\n"
-            f"X = {tau[0]:.2f} N   (cmd {cmd[0]:.2f})\n"
-            f"Y = {tau[1]:.2f} N   (cmd {cmd[1]:.2f})\n"
-            f"N = {tau[2]:.2f} Nm  (cmd {cmd[2]:.2f})")
-    ax.text(0.03, 0.97, text, transform=ax.transAxes, va="top", family="monospace", fontsize=8)
-
-    if legend:
-        ax.legend(handles=[Line2D([], [], color="C0", lw=2, label="thruster force"),
-                           Line2D([], [], color="C3", lw=2, label="total, simulator"),
-                           Line2D([], [], color="k", lw=2, ls="--", label=r"total, $\tau_{cmd}$")],
-                  loc="lower right", fontsize=8)
-
-    ax.set_xlim(-0.8, 0.8)
-    ax.set_ylim(-0.9, 0.9)
+    ax.set_xlim(*Y_LIM)
+    ax.set_ylim(*X_LIM)
+    ax.set_xticks([-0.4, 0.0, 0.4])
     ax.set_aspect("equal")
     ax.set_xlabel("y [m]")
-    ax.set_ylabel("x [m]")
     ax.grid(True, alpha=0.3)
+
+
+def command_text(cmd):
+    # The nonzero parts of tau_cmd, for the title of a snapshot
+    parts = []
+    for value, name, unit in zip(cmd, ["X", "Y", "N"], ["N", "N", "Nm"]):
+        if abs(value) >= 0.005:
+            parts.append(f"${name} = {value:.2f}$ {unit}")
+    return ", ".join(parts) or "zero command"
 
 
 def snapshot_times(d):
@@ -144,20 +160,43 @@ def snapshot_times(d):
 
 
 def save_snapshots(d, pos, times, out_dir):
-    fig, axes = plt.subplots(1, len(times), figsize=(4 * len(times), 4.8), squeeze=False)
+    fig, axes = plt.subplots(1, len(times), figsize=(TEXT_WIDTH, 3.9), sharey=True, squeeze=False)
     for j, t in enumerate(times):
-        draw(axes[0, j], pos, state_at(d, t), t, legend=(j == 0))
-    fig.tight_layout()
+        ax = axes[0, j]
+        s = state_at(d, t)
+        draw(ax, pos, s)
+        ax.set_title(f"{command_text(s['tau_cmd'])}\n$t = {t:.1f}$ s", fontsize=9)
+    axes[0, 0].set_ylabel("x [m]")
+
+    # One legend for all panels, below them
+    fig.legend(handles=legend_handles(), loc="lower center", ncol=3, frameon=False)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     for ext in ("png", "pdf"):
         fig.savefig(os.path.join(out_dir, f"force_snapshots.{ext}"))
     print(f"saved {os.path.join(out_dir, 'force_snapshots')}.png and .pdf")
 
 
+def draw_gif_frame(ax, pos, s, t):
+    draw(ax, pos, s)
+    ax.set_ylabel("x [m]")
+    tau, cmd = s["tau_sim"], s["tau_cmd"]
+    text = (f"t = {t:.1f} s\n"
+            f"X = {fmt(tau[0])} N   (cmd {fmt(cmd[0])})\n"
+            f"Y = {fmt(tau[1])} N   (cmd {fmt(cmd[1])})\n"
+            f"N = {fmt(tau[2])} Nm  (cmd {fmt(cmd[2])})")
+    ax.text(0.03, 0.98, text, transform=ax.transAxes, va="top", family="monospace", fontsize=7)
+
+
 def save_gif(d, pos, out_dir):
     frames = np.arange(0.0, d["t_thr"][-1], FRAME_DT)
     print(f"making gif with {len(frames)} frames, this can take a minute")
-    fig, ax = plt.subplots(figsize=(5, 5.5))
-    anim = FuncAnimation(fig, lambda t: draw(ax, pos, state_at(d, t), t), frames=frames)
+    fig, ax = plt.subplots(figsize=(4.2, 6.0))
+    fig.legend(handles=legend_handles(), loc="lower center", ncol=2, frameon=False)
+
+    # Draw the first frame before the layout is set, so the axis labels get room
+    draw_gif_frame(ax, pos, state_at(d, 0.0), 0.0)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    anim = FuncAnimation(fig, lambda t: draw_gif_frame(ax, pos, state_at(d, t), t), frames=frames)
     path = os.path.join(out_dir, "force_arrows.gif")
     anim.save(path, writer=PillowWriter(fps=FPS))
     print(f"saved {path}")

@@ -25,6 +25,12 @@ from rosidl_runtime_py.utilities import get_message
 
 NS = "/voyager"
 
+# The figures are made at the text width of the report (150 mm = 5.9 in) and are
+# included at that width, so the font sizes below are the sizes in the report.
+TEXT_WIDTH = 5.9   # [in]
+plt.rcParams.update({"font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
+                     "xtick.labelsize": 8, "ytick.labelsize": 8})
+
 
 def read_bag(path):
     # Returns {topic: (t, msgs)}, t is the receive time [s] from the start of the bag
@@ -71,7 +77,7 @@ def plot_forces(data, out_dir):
     tau_sim = np.array([[m.wrench.force.x, m.wrench.force.y, m.wrench.torque.z] for m in sim])
 
     labels = ["X [N]", "Y [N]", "N [Nm]"]
-    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(9, 7))
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(TEXT_WIDTH, 4.8))
     for i, ax in enumerate(axes):
         ax.step(t_cmd, tau_cmd[:, i], where="post", linestyle="--", label=r"$\tau_{cmd}$")
         ax.plot(t_sim, tau_sim[:, i], label="simulator")
@@ -93,7 +99,7 @@ def plot_thrusters(data, out_dir):
     f = np.array([m.effort for m in thr])
     alpha = np.array([m.position for m in thr])
 
-    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(9, 8))
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(TEXT_WIDTH, 5.6))
 
     # Actual thrust of each thruster
     for name in ["tunnel", "port", "starboard"]:
@@ -112,9 +118,11 @@ def plot_thrusters(data, out_dir):
                      label=f"{name} command")
     axes[2].set_ylabel(r"$\alpha$ [deg]")
 
+    axes[0].legend(ncol=3)
+    axes[1].legend(ncol=3)
+    axes[2].legend(ncol=2)
     for ax in axes:
         ax.grid(True)
-        ax.legend()
     axes[-1].set_xlabel("Time [s]")
     save(fig, out_dir, "thrusters")
 
@@ -126,7 +134,7 @@ def plot_velocity(data, out_dir):
                    for m in odom])
 
     labels = ["u [m/s]", "v [m/s]", "r [rad/s]"]
-    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(9, 7))
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(TEXT_WIDTH, 4.8))
     for i, ax in enumerate(axes):
         ax.plot(t, nu[:, i])
         ax.set_ylabel(labels[i])
