@@ -23,6 +23,7 @@ setup(
     entry_points={
         'console_scripts': [
             'thrust_allocation_node = master_control.thrust_allocation_node:main',
+            'observer_node = master_control.observer_node:main',
         ],
     },
 )

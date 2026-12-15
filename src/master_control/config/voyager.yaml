@@ -1,3 +1,15 @@
+# Nominal model, used by the observer and the velocity controllers.
+# 0.8 times M and D in the simulator (master_sim/voyager.py), so the model is wrong on purpose.
+# 3x3 matrices, written row by row.
+/**:
+  ros__parameters:
+    M0: [7.92, 0.0,   0.0,
+         0.0,  8.64,  0.184,
+         0.0,  0.184, 0.712]
+    D0: [1.08, 0.0,   0.0,
+         0.0,  11.4,  1.704,
+         0.0,  1.704, 0.856]
+
 /**/thrust_allocation:
   ros__parameters:
     dt: 0.01                          # [s]
@@ -21,3 +33,14 @@
 
     # DP mode, reference direction of port and starboard azimuth [deg]
     alpha_ref: [45.0, -45.0]
+
+
+/**/observer:
+  ros__parameters:
+    dt: 0.01                      # [s]
+
+    # Diagonals of L1, L2 and L3, Table 6 in the report
+    L1: [4.0, 4.0, 4.0]
+    L2: [9.0, 9.0, 7.0]
+    L3: [0.9, 0.9, 0.7]
+    Tb: [142.0, 142.0, 142.0]     # [s] bias time constants
