@@ -6,6 +6,7 @@ from geometry_msgs.msg import Wrench, Twist, Accel
 from nav_msgs.msg import Odometry
 
 from master_control.pi_controller import PIController
+from master_control.mrac_controller import MRACController
 
 
 class VelocityControllerNode(Node):
@@ -25,11 +26,18 @@ class VelocityControllerNode(Node):
         R_lqr = np.diag(self.get_param("R_lqr", Parameter.Type.DOUBLE_ARRAY))
         Q_xi = np.diag(self.get_param("Q_xi", Parameter.Type.DOUBLE_ARRAY))
 
-        # The chosen velocity controller, MRAC is added later
+        # The chosen velocity controller
         if controller == "pi":
             self.controller = PIController(M0, D0, Q_lqr, Q_xi, R_lqr)
+        elif controller == "mrac":
+            Q0 = np.diag(self.get_param("Q0", Parameter.Type.DOUBLE_ARRAY))
+            eps = self.get_param("eps", Parameter.Type.DOUBLE)
+            sigma = self.get_param("sigma", Parameter.Type.INTEGER)
+            Gamma_k = np.diag(self.get_param("Gamma_k", Parameter.Type.DOUBLE_ARRAY))
+            Gamma_b = np.diag(self.get_param("Gamma_b", Parameter.Type.DOUBLE_ARRAY))
+            self.controller = MRACController(M0, D0, Q_lqr, R_lqr, Q0, eps, sigma, Gamma_k, Gamma_b)
         else:
-            raise ValueError(f"Unknown controller '{controller}', use 'pi'")
+            raise ValueError(f"Unknown controller '{controller}', use 'pi' or 'mrac'")
 
         # Latest estimated velocity, None until the first message from the observer
         self.nu = None

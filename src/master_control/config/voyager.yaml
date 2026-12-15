@@ -49,7 +49,7 @@
 /**/velocity_controller:
   ros__parameters:
     dt: 0.01                       # [s]
-    controller: "pi"               # "pi" or "mrac"
+    controller: "mrac"               # "pi" or "mrac"
 
     # LQR weights as diagonals, from Q_ii = 1/e_max^2 and R_ii = 1/tau_max^2
     # with e_max = [0.1 m/s, 0.1 m/s, 0.1 rad/s] and tau_max = [1 N, 1 N, 0.3 Nm]
@@ -58,3 +58,11 @@
 
     # PI only: weight on the integral of the velocity error
     Q_xi: [10.0, 10.0, 10.0]
+
+    # MRAC only
+    Q0: [1.0, 1.0, 1.0]           # weight in the observer-like reference model
+    eps: 0.5
+    sigma: 1                      # 1: observer-like reference model on, 0: off
+    # Adaptation rates, low in sway and yaw since the thrusters are slow
+    Gamma_k: [10.0, 5.0, 0.5]
+    Gamma_b: [10.0, 5.0, 0.5]
