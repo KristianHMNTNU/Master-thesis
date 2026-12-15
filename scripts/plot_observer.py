@@ -66,6 +66,15 @@ def odom_arrays(msgs):
     return eta, nu
 
 
+def stamp_times(t_receive, msgs):
+    # Times from the header stamps, set when the message was made. The receive times
+    # in the bag can be late when messages are delayed, which gives false spikes in
+    # the errors. The stamps are moved by the median delay, so they share the time
+    # axis with the other topics.
+    stamps = np.array([m.header.stamp.sec + 1e-9 * m.header.stamp.nanosec for m in msgs])
+    return stamps - np.median(stamps - t_receive)
+
+
 def latest(t, times, values):
     # The latest value at each time in t, zero before the first message
     k = np.searchsorted(times, t, side="right") - 1
@@ -80,6 +89,8 @@ def load(data):
     t_b, bias = get_topic(data, "/observer/bias")
     t_cmd, cmd = get_topic(data, "/control/tau_cmd")
 
+    t = stamp_times(t, meas)
+    t_hat = stamp_times(t_hat, obs)
     eta, nu = odom_arrays(meas)
     eta_hat, nu_hat = odom_arrays(obs)
     b_hat = np.array([[m.force.x, m.force.y, m.torque.z] for m in bias])
@@ -108,9 +119,13 @@ def load(data):
         c, s = np.cos(psi[k]), np.sin(psi[k])
         b_exp[k] = [c * b_body[0] - s * b_body[1], s * b_body[0] + c * b_body[1], b_body[2]]
 
-    # Not drawn while the velocity changes, where the expression is not valid
+    # Not drawn while the velocity changes, or in the first 5 s after tau_cmd changes,
+    # where the expression is not valid
     nu_dot = np.gradient(nu_b, t_b, axis=0)
-    b_exp[np.any(np.abs(nu_dot) > 1e-3, axis=1)] = np.nan
+    changes = t_cmd[1:][np.any(np.diff(tau_cmd, axis=0) != 0, axis=1)]
+    k = np.searchsorted(changes, t_b, side="right") - 1
+    recent = (k >= 0) & (t_b - changes[np.maximum(k, 0)] < 5.0)
+    b_exp[np.any(np.abs(nu_dot) > 1e-3, axis=1) | recent] = np.nan
 
     return {"t": t, "eta": eta, "nu": nu, "eta_err": eta - eta_hat_m, "nu_err": nu - nu_hat_m,
             "t_hat": t_hat, "eta_hat": eta_hat, "nu_hat": nu_hat,
