@@ -9,7 +9,8 @@
 # With several runs the estimated velocity is left out of kin_velocity to keep it readable.
 #
 # Time zero is the first message on nu_d, which the kinematic controller sends
-# as soon as it has a target.
+# as soon as it has a target. The time plots start there, so a single wrong message
+# from before the target (see remove_spikes in plot_observer.py) is not shown.
 #
 # Topics that must be in the bag:
 #   /voyager/guidance/target     target position and heading (Pose2D)
@@ -145,7 +146,7 @@ def plot_pose(runs, out_dir):
         ax.grid(True)
     axes[0].legend()
     axes[-1].set_xlabel("Time [s]")
-    axes[-1].set_xlim(left=-2.0)
+    axes[-1].set_xlim(left=0.0)
     save(fig, out_dir, "kin_pose")
 
 
@@ -165,7 +166,7 @@ def plot_velocity(runs, out_dir):
         ax.grid(True)
     axes[0].legend()
     axes[-1].set_xlabel("Time [s]")
-    axes[-1].set_xlim(left=-2.0)
+    axes[-1].set_xlim(left=0.0)
     save(fig, out_dir, "kin_velocity")
 
 
@@ -182,7 +183,7 @@ def plot_forces(runs, out_dir):
         ax.grid(True)
     axes[0].legend()
     axes[-1].set_xlabel("Time [s]")
-    axes[-1].set_xlim(left=-2.0)
+    axes[-1].set_xlim(left=0.0)
     save(fig, out_dir, "kin_forces")
 
 
