@@ -25,7 +25,7 @@
 # Saved in scripts/plots/<name>/:
 #   obs_position   measured and estimated position and heading, and the error
 #   obs_velocity   true and estimated velocity, and the error
-#   obs_bias       estimated bias, and the expected bias at constant speed
+#   obs_bias       estimated bias, and the expected bias at constant speed if SHOW_EXPECTED
 
 import os
 import sys
@@ -37,6 +37,11 @@ import matplotlib.pyplot as plt
 from scipy.spatial.transform import Rotation
 
 from plot_allocation import read_bag, get_topic, save, TEXT_WIDTH
+
+# Draw the expected bias from the steady state of the observer equations (see the top
+# of the file) as a dashed line in obs_bias. Off for the preproject report.
+SHOW_EXPECTED = False
+
 
 def observer_config():
     # D0 and the observer gains as matrices, from the config of the observer node
@@ -174,10 +179,12 @@ def plot_bias(d, out_dir):
     fig, axes = plt.subplots(3, 1, sharex=True, figsize=(TEXT_WIDTH, 4.2))
     for i, ax in enumerate(axes):
         ax.plot(d["t_b"], d["b_hat"][:, i], color="C1", label="estimated")
-        ax.plot(d["t_b"], d["b_exp"][:, i], color="k", ls="--", label="expected at constant speed")
+        if SHOW_EXPECTED:
+            ax.plot(d["t_b"], d["b_exp"][:, i], color="k", ls="--", label="expected at constant speed")
         ax.set_ylabel(labels[i])
         ax.grid(True)
-    axes[0].legend(fontsize=7)
+    if SHOW_EXPECTED:
+        axes[0].legend(fontsize=7)
     axes[-1].set_xlabel("Time [s]")
     save(fig, out_dir, "obs_bias")
 
