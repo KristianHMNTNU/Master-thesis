@@ -1,5 +1,66 @@
+# Script to test the kinematic controller and the reference
+# filter with CBF together with the PI and MRAC velocity controllers.
+#
+# Needs only numpy, scipy, matplotlib and pyyaml, not ROS2. The controllers are
+# imported straight from src/master_control, so it also runs on Windows.
+# Change the settings below and run the file, for example with the run button
+# in VS Code.
+#
+# Scenario:
+#   The vessel starts at rest in the origin with heading north, and moves to a
+#   target on the other side of one circular obstacle.
+#   Chain: kinematic controller -> reference filter with CBF -> PI or MRAC -> vessel.
+#   The vessel is M0 nu_dot = -D0 nu + Lam (tau + b), with M0 and D0 the same
+#   nominal model as the controllers use. Lam and b are only known here, and are
+#   the same as before the thrust loss in scripts/adaptation_simulation.py.
+#   The controllers get the true position and velocity, there is no observer
+#   and no thrusters.
+#   PI is also run with the CBF switched off, to show the path without it.
+#
+# M0, D0, the LQR weights, the MRAC parameters, the kinematic controller gains and
+# the time step are read from src/master_control/config/voyager.yaml, so they are
+# the same as in the ROS2 nodes.
+#
+# Saved in scripts/plots/cbf/:
+#   cbf_path       the paths seen from above, with the obstacle and the target
+#   cbf_distance   distance to the edge of the obstacle, and the length of the
+#                  reference acceleration with a_max and where the CBF is active
+#   cbf_velocity   desired and true velocity with PI and MRAC
+
+# ---------------------------------------------------------------------------
+# Settings to change
+# ---------------------------------------------------------------------------
+SHOW_PLOTS = True    # also open the figures in windows, they are always saved
+T_END = 150.0        # [s] length of the simulation
+
+# Target position [north, east] and heading
+P_TARGET = [10.0, 0.3]   # slightly to the side, to avoid deadlock in front of the obstacle
+PSI_TARGET = 0.0
+
+# Obstacle: centre [north, east] and radius
+P_OBSTACLE = [5.0, 0.0]
+R_OBSTACLE = 1.0          # [m]
+
+# Reference filter
+K_V = 0.5                 # [1/s] gain in u_nom = -k_v (v_d - v_d_nom)
+V_MAX = 0.2               # [m/s] largest speed of the reference
+A_MAX = 0.05              # [m/s^2] largest acceleration of the reference
+U_NOM_MAX = 0.025         # [m/s^2] largest length of u_nom
+T2 = 5.0                  # [s] time constant in alpha_2 = B2 / t2
+# t1 is the smallest value from the rule t1 >= v_max / (a_max - u_nom_max) in the report
+
+import os
+import sys
+import yaml
 import numpy as np
+import matplotlib
+if not SHOW_PLOTS:
+    matplotlib.use("Agg")   # only save files, do not open windows
 import matplotlib.pyplot as plt
+
+# The controllers are imported from src/master_control, not from the ROS2 install
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(SCRIPT_DIR, "..", "src", "master_control"))
 
 from master_control.functions import vessel_dynamics, rotation_matrix
 from master_control.kinematic_controller import KinematicController
@@ -7,181 +68,203 @@ from master_control.reference_filter import ReferenceFilter
 from master_control.pi_controller import PIController
 from master_control.mrac_controller import MRACController
 
-
-# Simulation of a 3DOF vessel that moves to a target past one circular obstacle.
-# Chain: kinematic controller -> reference filter with CBF -> PI or MRAC -> vessel.
-# The controllers use the true position and velocity (no observer yet).
-
 # ---------------------------------------------------------------------------
-# Vessel, same as scripts/simulation.py
+# Uncertainty, only known by the simulation
 # ---------------------------------------------------------------------------
-M0 = np.array([[25.0, 0.0, 0.0],
-               [0.0, 35.0, 1.0],
-               [0.0, 1.0, 3.0]])
-D0 = np.array([[2.0, 0.0, 0.0],
-               [0.0, 7.0, 0.1],
-               [0.0, 0.1, 0.5]])
+LAM = np.diag([0.6, 0.8, 0.7])
+B_TRUE = np.array([0.1, -0.05, 0.01])     # [N, N, Nm]
 
-# Uncertainty, only known by the simulator
-Lam = np.diag([0.6, 0.8, 0.7])
-b = np.array([1.0, -0.5, 0.05])
+# The figures are made at the text width of the report (150 mm = 5.9 in)
+TEXT_WIDTH = 5.9    # [in]
+plt.rcParams.update({"font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
+                     "xtick.labelsize": 8, "ytick.labelsize": 8})
+COLOR_PI = "C1"
+COLOR_MRAC = "C0"
+COLOR_OFF = "0.4"
 
-# ---------------------------------------------------------------------------
-# Velocity controllers, same tuning as scripts/simulation.py
-# ---------------------------------------------------------------------------
-Q_lqr = np.eye(3)
-R_lqr = 0.01 * np.eye(3)
-Q_xi = 0.1 * np.eye(3)
-
-Q0 = np.eye(3)
-eps = 0.5
-sigma = 1
-Gamma_k = 300 * np.eye(3)
-Gamma_b = 300 * np.eye(3)
-
-# ---------------------------------------------------------------------------
-# Kinematic controller and target
-# ---------------------------------------------------------------------------
-Kp_kin = 0.1 * np.eye(2)
-k_psi = 0.3
-r_max = 0.1
-
-p_t = np.array([10.0, 0.3])   # target slightly to the side, to avoid deadlock
-psi_t = 0.0
-
-# ---------------------------------------------------------------------------
-# Reference filter and obstacle
-# ---------------------------------------------------------------------------
-k_v = 0.5
-v_max = 0.2
-a_max = 0.05
-u_nom_max = 0.025
-t1 = v_max / (a_max - u_nom_max)   # smallest t1 from the rule in the report
-t2 = 5.0
-
-p_o = np.array([5.0, 0.0])
-r_o = 1.0
-
-# ---------------------------------------------------------------------------
-# Time
-# ---------------------------------------------------------------------------
-h = 0.005
-T = 150
-N = int(T / h)
+CONFIG = os.path.join(SCRIPT_DIR, "..", "src", "master_control", "config", "voyager.yaml")
 
 
-def run(controller_name):
-    # Runs one simulation with the given velocity controller and returns the logs
+def read_config():
+    # Nominal model, tuning and time step from the yaml file of the ROS2 nodes
+    with open(CONFIG) as f:
+        config = yaml.safe_load(f)
+    common = config["/**"]["ros__parameters"]
+    vel = config["/**/velocity_controller"]["ros__parameters"]
+    kin = config["/**/kinematic_controller"]["ros__parameters"]
+    return {"M0": np.array(common["M0"]).reshape(3, 3),
+            "D0": np.array(common["D0"]).reshape(3, 3),
+            "h": vel["dt"],
+            "Q_lqr": np.diag(vel["Q_lqr"]), "R_lqr": np.diag(vel["R_lqr"]),
+            "Q_xi": np.diag(vel["Q_xi"]),
+            "Q0": np.diag(vel["Q0"]), "eps": vel["eps"], "sigma": vel["sigma"],
+            "Gamma_k": np.diag(vel["Gamma_k"]), "Gamma_b": np.diag(vel["Gamma_b"]),
+            "Kp_kin": np.diag(kin["Kp"]), "k_psi": kin["k_psi"], "r_max": kin["r_max"]}
 
-    kin = KinematicController(Kp_kin, k_psi, r_max)
-    ref_filter = ReferenceFilter(k_v, v_max, u_nom_max, a_max, t1, t2, p_o, r_o)
-    if controller_name == "PI":
-        controller = PIController(M0, D0, Q_lqr, Q_xi, R_lqr)
+
+class FilterWithoutCBF(ReferenceFilter):
+    # The same filter with the CBF switched off, u = u_nom. B1 is still computed for the logs.
+    def cbf(self, p, u_nom):
+        _, B1, B2 = super().cbf(p, u_nom)
+        self.cbf_active = False
+        return u_nom, B1, B2
+
+
+def run(name, c, use_cbf=True):
+    # Runs one simulation with the velocity controller "PI" or "MRAC" and returns the logs
+    M0, D0, h = c["M0"], c["D0"], c["h"]
+    t1 = V_MAX / (A_MAX - U_NOM_MAX)
+    p_t = np.array(P_TARGET)
+
+    kin = KinematicController(c["Kp_kin"], c["k_psi"], c["r_max"])
+    filter_class = ReferenceFilter if use_cbf else FilterWithoutCBF
+    ref_filter = filter_class(K_V, V_MAX, U_NOM_MAX, A_MAX, t1, T2, P_OBSTACLE, R_OBSTACLE)
+    if name == "PI":
+        controller = PIController(M0, D0, c["Q_lqr"], c["Q_xi"], c["R_lqr"])
     else:
-        controller = MRACController(M0, D0, Q_lqr, R_lqr, Q0, eps, sigma, Gamma_k, Gamma_b)
+        controller = MRACController(M0, D0, c["Q_lqr"], c["R_lqr"], c["Q0"], c["eps"], c["sigma"],
+                                    c["Gamma_k"], c["Gamma_b"])
 
     # Vessel starts at rest in the origin, heading north
     eta = np.zeros(3)
     nu = np.zeros(3)
 
-    log = {"t": np.zeros(N), "eta": np.zeros((N, 3)), "nu": np.zeros((N, 3)),
-           "nu_d": np.zeros((N, 3)), "nu_d_dot": np.zeros((N, 3)),
-           "B1": np.zeros(N), "cbf": np.zeros(N), "last_limit": np.zeros(N)}
+    n_steps = int(round(T_END / h))
+    log = {"t": np.zeros(n_steps), "eta": np.zeros((n_steps, 3)), "nu": np.zeros((n_steps, 3)),
+           "nu_d": np.zeros((n_steps, 3)), "nu_d_dot": np.zeros((n_steps, 3)),
+           "tau": np.zeros((n_steps, 3)), "B1": np.zeros(n_steps),
+           "cbf": np.zeros(n_steps, dtype=bool), "last_limit": np.zeros(n_steps, dtype=bool)}
 
-    for k in range(N):
+    for k in range(n_steps):
         t = k * h
 
         # Kinematic controller, then the reference filter
-        nu_d_nom, r_d_dot = kin.update(eta, nu[2], p_t, psi_t)
-        nu_d, nu_d_dot, B1, B2 = ref_filter.update(eta[0:2], eta[2], nu[2],
-                                                   nu_d_nom, r_d_dot, h)
+        nu_d_nom, r_d_dot = kin.update(eta, nu[2], p_t, PSI_TARGET)
+        nu_d, nu_d_dot, B1, B2 = ref_filter.update(eta[0:2], eta[2], nu[2], nu_d_nom, r_d_dot, h)
 
         # Velocity controller
         tau = controller.update(nu, nu_d, nu_d_dot, h)
 
-        # Save this time step
         log["t"][k] = t
         log["eta"][k] = eta
         log["nu"][k] = nu
         log["nu_d"][k] = nu_d
         log["nu_d_dot"][k] = nu_d_dot
+        log["tau"][k] = tau
         log["B1"][k] = B1
         log["cbf"][k] = ref_filter.cbf_active
         log["last_limit"][k] = ref_filter.last_limit_active
 
         # Euler step for the vessel
-        eta_dot = rotation_matrix(eta[2]) @ nu
-        nu_dot = vessel_dynamics(M0, D0, nu, tau, b, Lam)
-        eta = eta + h * eta_dot
-        nu = nu + h * nu_dot
+        eta = eta + h * rotation_matrix(eta[2]) @ nu
+        nu = nu + h * vessel_dynamics(M0, D0, nu, tau, B_TRUE, LAM)
 
     return log
 
 
-log_pi = run("PI")
-log_mrac = run("MRAC")
+def save(fig, out_dir, name):
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(os.path.join(out_dir, f"{name}.{ext}"))
+    print(f"saved {os.path.join(out_dir, name)}.png and .pdf")
 
-for name, log in [("PI", log_pi), ("MRAC", log_mrac)]:
-    print(f"{name}: smallest distance to obstacle edge = {-log['B1'].max():.3f} m, "
-          f"last safeguard active in {int(log['last_limit'].sum())} steps, "
-          f"final position = {log['eta'][-1, 0:2].round(3)}")
 
-# ---------------------------------------------------------------------------
-# Plots
-# ---------------------------------------------------------------------------
-color_pi = "#f47230"
-color_mrac = "#00b894"
-color_ref = "#555555"
+def plot_path(runs, out_dir):
+    # North to the right and east downwards, which is the north-east plane turned
+    # 90 deg, so the long path fits the width of the page
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH, 2.0))
+    ax.add_patch(plt.Circle((P_OBSTACLE[0], P_OBSTACLE[1]), R_OBSTACLE, color="0.8", label="obstacle"))
+    for log, color, ls, label in runs:
+        ax.plot(log["eta"][:, 0], log["eta"][:, 1], color=color, ls=ls, label=label)
+    ax.plot(P_TARGET[0], P_TARGET[1], "x", color="k", ms=7, label="target")
+    ax.set_xlabel("North [m]")
+    ax.set_ylabel("East [m]")
+    ax.set_aspect("equal")
+    ax.invert_yaxis()
+    ax.grid(True)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.35), ncol=5, frameon=False)
+    save(fig, out_dir, "cbf_path")
 
-# Trajectory with the obstacle
-fig, ax = plt.subplots(figsize=(9, 4))
-circle = plt.Circle((p_o[1], p_o[0]), r_o, color=color_ref, alpha=0.3)
-ax.add_patch(circle)
-ax.plot(log_pi["eta"][:, 1], log_pi["eta"][:, 0], color=color_pi, linewidth=2, label="PI")
-ax.plot(log_mrac["eta"][:, 1], log_mrac["eta"][:, 0], color=color_mrac, linewidth=2, label="MRAC")
-ax.plot(p_t[1], p_t[0], "x", color="k", markersize=10, label="target")
-ax.set_xlabel("East [m]")
-ax.set_ylabel("North [m]")
-ax.set_aspect("equal")
-ax.grid(True, alpha=0.3)
-ax.legend()
-fig.tight_layout()
 
-# Velocities and desired velocities
-names = ["u [m/s]", "v [m/s]", "r [rad/s]"]
-fig2, axes2 = plt.subplots(3, 1, sharex=True, figsize=(9, 8))
-for i in range(3):
-    ax = axes2[i]
-    # Each controller is compared with its own nu_d, since the two runs take different paths
-    ax.plot(log_pi["t"], log_pi["nu_d"][:, i], "--", color=color_pi, linewidth=1.5, label=r"$\nu_d$ PI")
-    ax.plot(log_pi["t"], log_pi["nu"][:, i], color=color_pi, linewidth=2, label="PI")
-    ax.plot(log_mrac["t"], log_mrac["nu_d"][:, i], "--", color=color_mrac, linewidth=1.5, label=r"$\nu_d$ MRAC")
-    ax.plot(log_mrac["t"], log_mrac["nu"][:, i], color=color_mrac, linewidth=2, label="MRAC")
-    ax.set_ylabel(names[i])
-    ax.grid(True, alpha=0.3)
-axes2[2].set_xlabel("t [s]")
-handles, labels = axes2[0].get_legend_handles_labels()
-fig2.legend(handles, labels, loc="upper center", ncol=4, frameon=False)
-fig2.tight_layout(rect=(0, 0, 1, 0.96))
+def plot_distance(runs, out_dir):
+    fig, axes = plt.subplots(2, 1, sharex=True, figsize=(TEXT_WIDTH, 3.6))
 
-# Distance to the obstacle edge and length of the reference acceleration
-fig3, axes3 = plt.subplots(2, 1, sharex=True, figsize=(9, 6))
-axes3[0].plot(log_pi["t"], -log_pi["B1"], color=color_pi, linewidth=2, label="PI")
-axes3[0].plot(log_mrac["t"], -log_mrac["B1"], color=color_mrac, linewidth=2, label="MRAC")
-axes3[0].axhline(0.0, color="k", linewidth=1)
-axes3[0].set_ylabel(r"$-B_1$ [m]")
-axes3[0].grid(True, alpha=0.3)
-axes3[0].legend()
+    # Distance to the edge of the obstacle, -B1, only for the runs with the CBF on
+    for log, color, ls, label in runs:
+        if ls == "-":
+            axes[0].plot(log["t"], -log["B1"], color=color, label=label)
+    axes[0].axhline(0.0, color="k", lw=0.8)
+    axes[0].set_ylabel("Distance to edge [m]")
+    axes[0].set_ylim(-0.2, 2.0)
+    axes[0].grid(True)
+    axes[0].legend()
 
-a_pi = np.linalg.norm(log_pi["nu_d_dot"][:, 0:2], axis=1)
-axes3[1].plot(log_pi["t"], a_pi, color=color_pi, linewidth=2, label=r"$|\dot\nu_{d,1:2}|$")
-axes3[1].axhline(a_max, linestyle="--", color=color_ref, linewidth=1.5, label=r"$a_{\max}$")
-axes3[1].fill_between(log_pi["t"], 0, a_max, where=log_pi["cbf"] > 0,
-                      color=color_ref, alpha=0.15, label="CBF active")
-axes3[1].set_ylabel(r"[m/s$^2$]")
-axes3[1].set_xlabel("t [s]")
-axes3[1].grid(True, alpha=0.3)
-axes3[1].legend()
-fig3.tight_layout()
+    # Length of the reference acceleration, and where the CBF is active
+    for log, color, ls, label in runs:
+        if ls == "-":
+            u = np.linalg.norm(log["nu_d_dot"][:, 0:2], axis=1)
+            axes[1].plot(log["t"], u, color=color, label=label)
+    log = runs[0][0]
+    axes[1].fill_between(log["t"], 0, A_MAX, where=log["cbf"], color="0.85", label="CBF active (PI)")
+    axes[1].axhline(A_MAX, color="k", ls="--", lw=0.8, label=r"$a_{\max}$")
+    axes[1].set_ylabel(r"$|\dot{w}_d|$ [m/s$^2$]")
+    axes[1].set_xlabel("Time [s]")
+    axes[1].set_xlim(0, T_END)
+    axes[1].grid(True)
+    axes[1].legend(loc="upper right")
+    save(fig, out_dir, "cbf_distance")
 
-plt.show()
+
+def plot_velocity(runs, out_dir):
+    labels = ["u [m/s]", "v [m/s]", "r [deg/s]"]
+    scale = [1.0, 1.0, np.rad2deg(1.0)]
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(TEXT_WIDTH, 4.8))
+    for log, color, ls, label in runs:
+        if ls != "-":
+            continue
+        for i, ax in enumerate(axes):
+            ax.plot(log["t"], scale[i] * log["nu_d"][:, i], color=color, ls="--", lw=1.0, label=f"{label}, desired")
+            ax.plot(log["t"], scale[i] * log["nu"][:, i], color=color, label=f"{label}, true")
+    for i, ax in enumerate(axes):
+        ax.set_ylabel(labels[i])
+        ax.grid(True)
+    axes[0].legend(ncol=2)
+    axes[-1].set_xlabel("Time [s]")
+    axes[-1].set_xlim(0, T_END)
+    save(fig, out_dir, "cbf_velocity")
+
+
+def main():
+    c = read_config()
+    p_t = np.array(P_TARGET)
+
+    log_pi = run("PI", c)
+    log_mrac = run("MRAC", c)
+    log_off = run("PI", c, use_cbf=False)
+
+    print(f"t1 = {V_MAX / (A_MAX - U_NOM_MAX):.1f} s")
+    for name, log in [("PI", log_pi), ("MRAC", log_mrac), ("PI without CBF", log_off)]:
+        k = np.argmax(log["B1"])
+        dist = np.hypot(*(log["eta"][:, 0:2] - p_t).T)
+        far = np.where(dist > 0.05)[0]
+        t_reach = log["t"][far[-1]] if len(far) else 0.0
+        print(f"{name}: smallest distance to the edge = {-log['B1'][k]:.3f} m at t = {log['t'][k]:.1f} s, "
+              f"CBF active {log['cbf'].sum() * c['h']:.1f} s, "
+              f"last safeguard active in {int(log['last_limit'].sum())} steps, "
+              f"within 5 cm of the target after {t_reach:.1f} s")
+
+    out_dir = os.path.join(SCRIPT_DIR, "plots", "cbf")
+    os.makedirs(out_dir, exist_ok=True)
+    runs = [(log_pi, COLOR_PI, "-", "PI"),
+            (log_mrac, COLOR_MRAC, "-", "MRAC"),
+            (log_off, COLOR_OFF, "--", "PI without CBF")]
+    plot_path(runs, out_dir)
+    plot_distance(runs, out_dir)
+    plot_velocity(runs, out_dir)
+
+    if SHOW_PLOTS:
+        plt.show()
+
+
+if __name__ == "__main__":
+    main()
